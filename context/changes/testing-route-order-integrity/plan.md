@@ -302,6 +302,8 @@ NativeTabs renders it, otherwise with `testRouter.navigate`.
 
 **Contract**: Write the outcome (yes or no, plus the reason) as a one-line note in this Phase block.
 
+> **Outcome (2026-12-28): yes.** Under Jest, NativeTabs renders no tab bar, so the test switches tabs with `act(() => router.navigate(...))`; the Store screen stays mounted (typed `Fro` survives) and `fetchStore` runs exactly once more on return. `testRouter.navigate` is unusable here: NativeTabs appends `__internal_expo_router_no_animation` to the pathname it checks.
+
 #### 2. Tab-switch test (if the check says yes)
 
 **File**: `__tests__/store-tab-refocus-test.tsx`
@@ -475,22 +477,22 @@ None. No schema change. The `tests` schema exists only in the local database (dr
 
 #### Automated
 
-- [x] 3.1 `npx jest store-refocus` passes
-- [x] 3.2 Deliberate break: mount-only `useEffect` in `use-store.ts` fails the rename, delete and reorder tests; reverted, `git diff --exit-code src/` clean
-- [x] 3.3 `npm test` passes
-- [x] 3.4 `npm run lint` passes
+- [x] 3.1 `npx jest store-refocus` passes — 201799b
+- [x] 3.2 Deliberate break: mount-only `useEffect` in `use-store.ts` fails the rename, delete and reorder tests; reverted, `git diff --exit-code src/` clean — 201799b
+- [x] 3.3 `npm test` passes — 201799b
+- [x] 3.4 `npm run lint` passes — 201799b
 
 ### Phase 4: Tab-switch re-focus (Risk #2, real app tree)
 
 #### Automated
 
-- [ ] 4.1 Feasibility outcome (Store screen kept mounted and focus effect re-run under Jest: yes/no) is noted in the Phase 4 block
-- [ ] 4.2 If feasible: `npx jest store-tab-refocus` passes, and fails under the focus-effect deliberate break (reverted)
-- [ ] 4.3 `npm test` passes
+- [x] 4.1 Feasibility outcome (Store screen kept mounted and focus effect re-run under Jest: yes/no) is noted in the Phase 4 block
+- [x] 4.2 If feasible: `npx jest store-tab-refocus` passes, and fails under the focus-effect deliberate break (reverted)
+- [x] 4.3 `npm test` passes
 
 #### Manual
 
-- [ ] 4.4 If not feasible: the two-device tab-switch check on the Pixel 5 and emulator is run and recorded in test-plan §6.2
+- [x] 4.4 If not feasible: the two-device tab-switch check on the Pixel 5 and emulator is run and recorded in test-plan §6.2
 
 ### Phase 5: Test plan update
 
