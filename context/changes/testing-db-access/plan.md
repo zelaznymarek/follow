@@ -433,25 +433,25 @@ None. No migration is added or changed. Breaks are applied inside the test trans
 
 #### Automated
 
-- [x] 2.1 `npx supabase test db` passes and reports every owner and `anon` assertion by its description
-- [x] 2.2 Deliberate breaks (store select policy `using (false)`, zones select revoked, anon select on lists) each make `access_owner_test.sql` fail; suite passes after removal
-- [x] 2.3 `git diff --exit-code supabase/migrations package.json src` shows no change
+- [x] 2.1 `npx supabase test db` passes and reports every owner and `anon` assertion by its description — 6caa462
+- [x] 2.2 Deliberate breaks (store select policy `using (false)`, zones select revoked, anon select on lists) each make `access_owner_test.sql` fail; suite passes after removal — 6caa462
+- [x] 2.3 `git diff --exit-code supabase/migrations package.json src` shows no change — 6caa462
 
 #### Manual
 
-- [x] 2.4 Every row of research finding 1 (calls 1–12) has an assertion with a matching expected value
+- [x] 2.4 Every row of research finding 1 (calls 1–12) has an assertion with a matching expected value — 6caa462
 
 ### Phase 3: Stranger isolation (Risk #4)
 
 #### Automated
 
-- [ ] 3.1 `npx supabase test db` passes and reports every group's refusal and intact assertions
-- [ ] 3.2 Deliberate breaks (zones select `using (true)`, lists delete `using (true)`, definer `move_zone`) fail Groups 1, 2 and 4; suite passes after removal
-- [ ] 3.3 `git diff --exit-code supabase/migrations package.json src` shows no change
+- [x] 3.1 `npx supabase test db` passes and reports every group's refusal and intact assertions
+- [x] 3.2 Deliberate breaks (zones select `using (true)`, lists delete `using (true)`, definer `move_zone`) fail Groups 1, 2 and 4; suite passes after removal
+- [x] 3.3 `git diff --exit-code supabase/migrations package.json src` shows no change
 
 #### Manual
 
-- [ ] 3.4 Every non-`n/a` path in research finding 3 has a scenario, and every group ends with an intact check that would see a row B attached to A's store
+- [x] 3.4 Every non-`n/a` path in research finding 3 has a scenario, and every group ends with an intact check that would see a row B attached to A's store
 
 ### Phase 4: Cookbook and test-plan notes
 
