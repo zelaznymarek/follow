@@ -44,6 +44,25 @@ export function writeStored(userId: string, name: string, value: unknown): boole
   }
 }
 
+/** Names of the user's stored values that start with `prefix`. */
+export function storedNames(userId: string, prefix: string): string[] {
+  const userPrefix = keyOf(userId, '');
+  const names: string[] = [];
+  try {
+    const storage = globalThis.localStorage;
+    const length = storage?.length ?? 0;
+    for (let index = 0; index < length; index += 1) {
+      const key = storage.key(index);
+      if (key?.startsWith(userPrefix + prefix)) {
+        names.push(key.slice(userPrefix.length));
+      }
+    }
+  } catch (error) {
+    console.warn(`[device-storage] listing ${userPrefix}${prefix} failed`, error);
+  }
+  return names;
+}
+
 /** Removes a value and returns whether it is gone. */
 export function removeStored(userId: string, name: string): boolean {
   const key = keyOf(userId, name);

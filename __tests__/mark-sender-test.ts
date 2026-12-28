@@ -7,6 +7,7 @@ import {
   subscribeDelivered,
 } from '@/lib/mark-sender';
 import { LOAD_TIMEOUT_MS } from '@/lib/request';
+import { readOpenedList, saveOpenedList } from '@/lib/saved-lists';
 import {
   dropWaitingMarksOfList,
   type Mark,
@@ -40,6 +41,7 @@ const UNAUTHORIZED: Response = {
 };
 
 const storage = new Map<string, string>();
+let storageFull = false;
 let warn: jest.SpyInstance;
 
 function signInAs(userId: string | null) {
@@ -80,7 +82,12 @@ beforeAll(() => {
     configurable: true,
     value: {
       getItem: (key: string) => storage.get(key) ?? null,
-      setItem: (key: string, value: string) => void storage.set(key, value),
+      setItem: (key: string, value: string) => {
+        if (storageFull) {
+          throw new Error('QuotaExceededError');
+        }
+        storage.set(key, value);
+      },
       removeItem: (key: string) => void storage.delete(key),
     },
   });
@@ -88,6 +95,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   storage.clear();
+  storageFull = false;
   mockGetSession.mockReset();
   mockSetItemMark.mockReset();
   mockSetItemMark.mockResolvedValue(SAVED);
@@ -284,6 +292,40 @@ describe('sendWaitingMarks', () => {
     expect(listener.mock.calls).toEqual([['user-1', milk]]);
     expect(waitingWhenAnnounced).toEqual([['milk']]);
     expect(waitingItems()).toEqual([]);
+  });
+
+  describe('with a saved copy of the list', () => {
+    const LIST = { id: 'list-1', name: 'Weekend', createdAt: '2026-11-20T12:00:00Z' };
+    const MILK = {
+      id: 'milk',
+      quantity: null,
+      product: { id: 'product-1', name: 'Milk' },
+      zone: { id: 'zone-1', name: 'Dairy' },
+      mark: null,
+      markedAt: null,
+    };
+
+    beforeEach(() => saveOpenedList('user-1', { list: LIST, items: [MILK] }));
+
+    test('a delivered mark is written into it with its time, without any screen open', async () => {
+      const { markedAt } = setMark('milk', 'bought');
+
+      await sendWaitingMarks('user-1');
+
+      expect(readOpenedList('user-1', 'list-1')?.items).toEqual([
+        { ...MILK, mark: 'bought', markedAt },
+      ]);
+      expect(waitingItems()).toEqual([]);
+    });
+
+    test('a mark that could not be written into it keeps waiting', async () => {
+      setMark('milk', 'bought');
+      storageFull = true;
+
+      await sendWaitingMarks('user-1');
+
+      expect(waitingItems()).toEqual(['milk']);
+    });
   });
 
   test('a mark that a subscriber could not take over keeps waiting; the rest are sent', async () => {

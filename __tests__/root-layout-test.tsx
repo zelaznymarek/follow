@@ -8,6 +8,7 @@ let mockStatus: SessionStatus = 'loading';
 jest.mock('@/hooks/use-session', () => ({
   useSession: () => ({
     status: mockStatus,
+    userId: null,
     email: mockStatus === 'signed-in' ? 'a@b.co' : null,
     signIn: jest.fn(),
     register: jest.fn(),
@@ -29,6 +30,9 @@ jest.mock('@/lib/shopping-lists', () => ({
 jest.mock('@/lib/store', () => ({
   fetchStore: () => Promise.resolve({ ok: true, data: null }),
 }));
+
+// Without a user id no session is checked, but the module loads the Supabase client.
+jest.mock('@/lib/supabase', () => ({ getSupabase: jest.fn() }));
 
 // The signed-in layout starts the sender, which needs the Supabase client.
 jest.mock('@/lib/mark-sender', () => ({ startMarkSender: () => () => {} }));

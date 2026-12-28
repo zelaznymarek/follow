@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AddProductForm } from '@/components/add-product-form';
@@ -9,24 +9,25 @@ import { NoStorePrompt } from '@/components/no-store-prompt';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { useList } from '@/hooks/use-list';
 import { useListItems } from '@/hooks/use-list-items';
+import { useSession } from '@/hooks/use-session';
 import { useStore } from '@/hooks/use-store';
 import { useTheme } from '@/hooks/use-theme';
 import { confirmDelete } from '@/lib/confirm-delete';
 import { addListItem, type ListItem, removeListItem, setItemQuantity } from '@/lib/list-items';
 import { listTitle } from '@/lib/list-title';
-import type { Product } from '@/lib/products';
-import { deleteList, fetchList, type ShoppingList } from '@/lib/shopping-lists';
-
-type LoadState =
-  | { status: 'loading' }
-  | { status: 'ready'; list: ShoppingList }
-  | { status: 'missing' | 'offline' | 'error' };
+import { removeSavedList } from '@/lib/saved-lists';
+import { confirmSession } from '@/lib/session-check';
+import { deleteList } from '@/lib/shopping-lists';
+import { type Mark, setWaitingMark } from '@/lib/waiting-marks';
 
 const MESSAGES = {
   missing: 'This list no longer exists.',
-  offline: "You're offline — this list will load when you're back online.",
+  offline: "This list hasn't been opened on this phone yet. Connect to load it.",
   error: "Couldn't load this list.",
+  savedOffline: "You're offline. Showing the list saved on this phone.",
+  savedError: "Couldn't refresh this list. Showing the copy saved on this phone.",
   storeOffline: "You're offline — your store will load when you're back online.",
   storeError: "Couldn't load your store.",
   deleteOffline: 'Deleting needs a connection.',
@@ -35,54 +36,24 @@ const MESSAGES = {
 
 const CONFIRM = { title: 'Delete this list?', message: "This can't be undone." } as const;
 
-/** Loads one list; `retry` loads it again. */
-function useList(id: string) {
-  const [load, setLoad] = useState<LoadState>({ status: 'loading' });
-  const latestRequest = useRef(0);
-
-  // The effect below re-runs whenever this callback changes, so it must be stable (once per id, not
-  // on every render). This is correctness, not a performance memo (the React Compiler does not run
-  // under Jest).
-  const fetchCurrent = useCallback(async () => {
-    latestRequest.current += 1;
-    const request = latestRequest.current;
-    setLoad({ status: 'loading' });
-    const result = await fetchList(id);
-    if (request !== latestRequest.current) {
-      return; // A newer load started meanwhile; its result wins.
-    }
-    if (!result.ok) {
-      setLoad({ status: result.reason });
-    } else if (result.data) {
-      setLoad({ status: 'ready', list: result.data });
-    } else {
-      setLoad({ status: 'missing' });
-    }
-  }, [id]);
-
-  useEffect(() => {
-    fetchCurrent();
-  }, [fetchCurrent]);
-
-  return { load, retry: fetchCurrent };
-}
-
 export default function ListScreen() {
   const { id } = useLocalSearchParams<'/lists/[id]'>();
-  // Keyed by list, so another list never starts with this one's items.
-  return <ListDetails key={id} id={id} />;
+  const { userId } = useSession();
+  // Keyed by user and list, so another account or list never starts with this one's items.
+  return <ListDetails key={`${userId}:${id}`} userId={userId} id={id} />;
 }
 
-function ListDetails({ id }: { id: string }) {
+function ListDetails({ userId, id }: { userId: string | null; id: string }) {
   const theme = useTheme();
-  const { load, retry } = useList(id);
+  const { state: listState, list, reload: reloadList, refresh: refreshList } = useList(userId, id);
   const {
     state: itemsState,
     items,
     products,
     reload: reloadItems,
     refresh: refreshItems,
-  } = useListItems(id);
+    removeItem,
+  } = useListItems(userId, id, list);
   const { state: storeState, store, reload: reloadStore, refresh: refreshStore } = useStore();
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -94,8 +65,9 @@ function ListDetails({ id }: { id: string }) {
     setDeleting(true);
     setDeleteError(null);
     try {
-      const result = await deleteList(id);
+      const result = await confirmSession(userId, await deleteList(id));
       if (result.ok) {
+        removeSavedList(userId, id);
         if (router.canGoBack()) {
           router.back();
         } else {
@@ -111,8 +83,8 @@ function ListDetails({ id }: { id: string }) {
   }
 
   function handleRetry() {
-    if (load.status !== 'ready') {
-      retry();
+    if (listState !== 'ready') {
+      reloadList();
     }
     if (itemsState !== 'ready') {
       reloadItems();
@@ -122,16 +94,26 @@ function ListDetails({ id }: { id: string }) {
     }
   }
 
+  /** After a change: the items again, and the title if its last load failed, so the message goes away. */
+  async function refresh() {
+    await Promise.all([refreshItems(), listState === 'ready' ? null : refreshList()]);
+  }
+
   function handleAdded() {
-    refreshItems();
+    refresh();
     refreshStore();
+  }
+
+  /** Shown at once and sent later: `useListItems` and the mark sender both follow the waiting marks. */
+  function handleMark(item: ListItem, mark: Mark) {
+    setWaitingMark(userId, { itemId: item.id, listId: id, mark }, item.markedAt);
   }
 
   async function handleSetQuantity(item: ListItem, quantity: string) {
     const result = await setItemQuantity(item.id, quantity);
     if (result.ok || result.reason !== 'offline') {
       // Also after an error: the item may have been changed or removed on another device.
-      await refreshItems();
+      await refresh();
     }
     return result;
   }
@@ -145,30 +127,51 @@ function ListDetails({ id }: { id: string }) {
     if (!confirmed) {
       return null;
     }
-    const result = await removeListItem(item.id);
+    const result = await confirmSession(userId, await removeListItem(item.id));
+    if (result.ok) {
+      removeItem(item.id);
+    }
     if (result.ok || result.reason !== 'offline') {
-      await refreshItems();
+      await refresh();
     }
     return result;
   }
 
-  /** The add form, or what stands in for it while there is no store to take zones from. */
-  function renderAddProduct(knownProducts: Product[]) {
-    if (store) {
+  const refreshing = listState === 'loading' || itemsState === 'loading';
+  const failed = [listState, itemsState];
+  const savedMessage = refreshing
+    ? null
+    : failed.includes('offline')
+      ? MESSAGES.savedOffline
+      : failed.includes('error')
+        ? MESSAGES.savedError
+        : null;
+
+  /** The add form, or what stands in for it while there are no products or no store to take zones from. */
+  function renderAddProduct() {
+    if (store && products) {
       return (
         <AddProductForm
-          products={knownProducts}
+          products={products}
           zones={store.zones}
           onAdd={(input) => addListItem({ listId: id, ...input })}
           onAdded={handleAdded}
         />
       );
     }
-    if (storeState === 'loading') {
-      return <ActivityIndicator color={theme.text} accessibilityLabel="Loading store" />;
-    }
-    if (storeState === 'ready') {
+    if (!store && storeState === 'ready') {
       return <NoStorePrompt onGoToStore={() => router.navigate('/store')} />;
+    }
+    if (refreshing || savedMessage) {
+      return null; // The spinner or the message above the items covers this too.
+    }
+    if (store || storeState === 'loading') {
+      return (
+        <ActivityIndicator
+          color={theme.text}
+          accessibilityLabel={store ? 'Loading products' : 'Loading store'}
+        />
+      );
     }
     return (
       <View style={styles.reloadProblem}>
@@ -180,22 +183,17 @@ function ListDetails({ id }: { id: string }) {
     );
   }
 
-  // The full-screen states only stand in for items that have never loaded; once they have, a failed
-  // or running reload keeps them (and any typed text) on screen.
-  if (
-    load.status === 'loading' ||
-    (load.status === 'ready' && !items && itemsState === 'loading')
-  ) {
-    return (
-      <ThemedView style={styles.centered}>
-        <ActivityIndicator color={theme.text} accessibilityLabel="Loading list" />
-      </ThemedView>
-    );
-  }
-
-  if (load.status !== 'ready' || !items || !products) {
-    const problem =
-      load.status === 'ready' ? (itemsState === 'offline' ? 'offline' : 'error') : load.status;
+  // The full-screen states only stand in for a list without a saved copy; once there is something to
+  // show, a failed or running reload keeps it (and any typed text) on screen.
+  const partState = list ? itemsState : listState;
+  if (!list || !items) {
+    if (partState === 'loading' || partState === 'ready') {
+      return (
+        <ThemedView style={styles.centered}>
+          <ActivityIndicator color={theme.text} accessibilityLabel="Loading list" />
+        </ThemedView>
+      );
+    }
     return (
       <ThemedView style={styles.centered}>
         <View style={styles.section}>
@@ -203,9 +201,9 @@ function ListDetails({ id }: { id: string }) {
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
             style={styles.centeredText}>
-            {MESSAGES[problem]}
+            {MESSAGES[partState]}
           </ThemedText>
-          {problem === 'missing' ? null : (
+          {partState === 'missing' ? null : (
             <Button title="Retry" onPress={handleRetry} variant="secondary" />
           )}
         </View>
@@ -215,23 +213,28 @@ function ListDetails({ id }: { id: string }) {
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ title: listTitle(load.list) }} />
+      <Stack.Screen options={{ title: listTitle(list) }} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.section}>
-          <ThemedText type="subtitle">{listTitle(load.list)}</ThemedText>
-          {itemsState === 'offline' || itemsState === 'error' ? (
+          <ThemedText type="subtitle">{listTitle(list)}</ThemedText>
+          {savedMessage ? (
             <View style={styles.reloadProblem}>
               <ThemedText accessibilityRole="alert" accessibilityLiveRegion="polite">
-                {MESSAGES[itemsState]}
+                {savedMessage}
               </ThemedText>
               <Button title="Retry" onPress={handleRetry} variant="secondary" />
             </View>
           ) : null}
-          {itemsState === 'loading' ? (
+          {refreshing ? (
             <ActivityIndicator color={theme.text} accessibilityLabel="Loading list" />
           ) : null}
-          <ListItemsView items={items} onSetQuantity={handleSetQuantity} onRemove={handleRemove} />
-          {renderAddProduct(products)}
+          <ListItemsView
+            items={items}
+            onMark={handleMark}
+            onSetQuantity={handleSetQuantity}
+            onRemove={handleRemove}
+          />
+          {renderAddProduct()}
 
           {deleteError ? (
             <ThemedText

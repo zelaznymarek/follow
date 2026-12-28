@@ -144,6 +144,50 @@ describe('time of a mark', () => {
   });
 });
 
+describe('time of the mark an item was loaded with', () => {
+  test('a new mark is later than it after a restart with the clock moved back', () => {
+    restart();
+
+    const { markedAt } = marks.setWaitingMark(
+      'user-1',
+      { itemId: 'milk', listId: 'list-1', mark: 'bought' },
+      '2026-12-28T13:00:00.123456+00:00'
+    );
+
+    expect(markedAt).toBe('2026-12-28T13:00:00.124Z');
+  });
+
+  test('an earlier one changes nothing', () => {
+    const { markedAt } = marks.setWaitingMark(
+      'user-1',
+      { itemId: 'milk', listId: 'list-1', mark: 'bought' },
+      '2026-12-28T11:00:00+00:00'
+    );
+
+    expect(markedAt).toBe('2026-12-28T12:00:00.000Z');
+  });
+});
+
+describe('applyMarks', () => {
+  const ITEMS = [
+    { id: 'milk', mark: null, markedAt: null },
+    { id: 'bread', mark: 'bought' as const, markedAt: '2026-12-28T12:00:00+00:00' },
+  ];
+
+  test('puts a mark and its time on its item only', () => {
+    expect(marks.applyMarks(ITEMS, [setMark('milk', 'unavailable')])).toEqual([
+      { id: 'milk', mark: 'unavailable', markedAt: '2026-12-28T12:00:00.000Z' },
+      ITEMS[1],
+    ]);
+  });
+
+  test('leaves out a mark older than the one on the item', () => {
+    now.mockReturnValue(NOON - 1000);
+
+    expect(marks.applyMarks(ITEMS, [setMark('bread', null)])).toEqual(ITEMS);
+  });
+});
+
 describe('dropping', () => {
   test('a mark is dropped only while its time still matches', () => {
     const first = setMark('milk', 'bought');

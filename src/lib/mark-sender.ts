@@ -1,8 +1,8 @@
 import { AppState, Platform } from 'react-native';
 
 import { sendItemMark } from '@/lib/list-items';
-import { LOAD_TIMEOUT_MS, timeout } from '@/lib/request';
-import { getSupabase } from '@/lib/supabase';
+import { saveDeliveredMark } from '@/lib/saved-lists';
+import { hasSession } from '@/lib/session-check';
 import {
   dropWaitingMark,
   readWaitingMarks,
@@ -32,21 +32,6 @@ export function subscribeDelivered(listener: DeliveredListener): () => void {
   };
 }
 
-/** Whether requests are now made as this user. Without a session supabase-js sends them anonymously. */
-async function hasSession(userId: string): Promise<boolean> {
-  const limit = timeout(LOAD_TIMEOUT_MS);
-  try {
-    // An expired access token is refreshed first, which offline can take ~25 s.
-    const result = await Promise.race([getSupabase().auth.getSession(), limit.promise]);
-    return result !== 'timeout' && result.data.session?.user.id === userId;
-  } catch (error) {
-    console.warn('[mark-sender] reading the session failed', error);
-    return false;
-  } finally {
-    limit.cancel();
-  }
-}
-
 /** Sends one mark and drops it if that is safe. Returns whether the run may go on. */
 async function deliver(userId: string, waiting: WaitingMark): Promise<boolean> {
   const result = await sendItemMark(waiting);
@@ -55,7 +40,9 @@ async function deliver(userId: string, waiting: WaitingMark): Promise<boolean> {
     return result.reason !== 'offline';
   }
   if (result.data) {
-    // Announced before it is dropped, or the row would show its old state until the next load.
+    // Saved and announced before it is dropped, or the row would show its old state until the next load.
+    // Saved here and not by a subscriber, because a run can outlive every screen (e.g. at sign-out).
+    saveDeliveredMark(userId, waiting);
     for (const listener of deliveredListeners) {
       listener(userId, waiting);
     }

@@ -1,7 +1,8 @@
 /**
  * Design tokens for the app, in light and dark mode. Colour values come from Radix Colors: Slate for
- * the grays, Teal for the accent. Step names, sources and contrast checks are recorded in
- * context/changes/my-lists-ui/tokens.md.
+ * the grays, Teal for the accent, Green and Red for marked items. Step names, sources and contrast checks
+ * are recorded in context/archive/2026-11-22-my-lists-ui/tokens.md, and those of the marks in the
+ * tokens.md of the offline-marking change.
  */
 
 import '@/global.css';
@@ -18,6 +19,9 @@ export const Colors = {
     error: '#CE2C31',
     primary: '#008573',
     onPrimary: '#ffffff',
+    bought: '#193b2d',
+    boughtBackground: '#e6f6eb',
+    unavailableBackground: '#feebec',
   },
   dark: {
     text: '#ffffff',
@@ -28,6 +32,9 @@ export const Colors = {
     error: '#FF6369',
     primary: '#12a594',
     onPrimary: '#0d1514',
+    bought: '#3dd68c',
+    boughtBackground: '#132d21',
+    unavailableBackground: '#3b1219',
   },
 } as const;
 

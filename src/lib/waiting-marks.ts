@@ -7,7 +7,7 @@ export type Mark = 'bought' | 'unavailable' | null;
 export type WaitingMark = { itemId: string; listId: string; mark: Mark; markedAt: string };
 
 /** `null` is a signed-in user whose id is unknown: their marks are kept in memory only. */
-type UserId = string | null;
+export type UserId = string | null;
 
 export type WaitingMarksChange = { userId: UserId; type: 'set' | 'dropped' };
 
@@ -29,6 +29,14 @@ const unsavedChanges = new Map<UserId, Map<string, UnsavedChange>>();
  */
 const lastMarkedAt = new Map<string, number>();
 
+export function isMark(value: unknown): value is Mark {
+  return value === null || value === 'bought' || value === 'unavailable';
+}
+
+export function isTime(value: unknown): value is string {
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+}
+
 function isWaitingMark(value: unknown): value is WaitingMark {
   return (
     typeof value === 'object' &&
@@ -39,9 +47,8 @@ function isWaitingMark(value: unknown): value is WaitingMark {
     'markedAt' in value &&
     typeof value.itemId === 'string' &&
     typeof value.listId === 'string' &&
-    (value.mark === null || value.mark === 'bought' || value.mark === 'unavailable') &&
-    typeof value.markedAt === 'string' &&
-    !Number.isNaN(Date.parse(value.markedAt))
+    isMark(value.mark) &&
+    isTime(value.markedAt)
   );
 }
 
@@ -91,10 +98,15 @@ function notify(change: WaitingMarksChange): void {
   }
 }
 
-/** Remembers an item's mark until it is delivered, in place of the item's previous waiting mark. */
+/**
+ * Remembers an item's mark until it is delivered, in place of the item's previous waiting mark.
+ * `knownMarkedAt` is the time of the mark the item was shown with (`ListItem.markedAt`): the new mark is
+ * made later than it, also when the phone clock was moved back since.
+ */
 export function setWaitingMark(
   userId: UserId,
-  { itemId, listId, mark }: Omit<WaitingMark, 'markedAt'>
+  { itemId, listId, mark }: Omit<WaitingMark, 'markedAt'>,
+  knownMarkedAt: string | null = null
 ): WaitingMark {
   const marks = readWaitingMarks(userId);
   const previous = marks.find((waiting) => waiting.itemId === itemId);
@@ -103,7 +115,8 @@ export function setWaitingMark(
   const time = Math.max(
     Date.now(),
     previous ? Date.parse(previous.markedAt) + 1 : 0,
-    (lastMarkedAt.get(itemId) ?? 0) + 1
+    (lastMarkedAt.get(itemId) ?? 0) + 1,
+    knownMarkedAt === null ? 0 : Date.parse(knownMarkedAt) + 1
   );
   lastMarkedAt.set(itemId, time);
 
@@ -116,6 +129,28 @@ export function setWaitingMark(
   );
   notify({ userId, type: 'set' });
   return waiting;
+}
+
+/**
+ * The items with these marks and their times on them. A mark older than the item's own is left out, as the
+ * database ignores it too.
+ */
+export function applyMarks<T extends { id: string; mark: Mark; markedAt: string | null }>(
+  items: T[],
+  marks: WaitingMark[]
+): T[] {
+  return items.map((item) => {
+    let latest = item;
+    for (const { itemId, mark, markedAt } of marks) {
+      if (
+        itemId === item.id &&
+        (latest.markedAt === null || Date.parse(markedAt) >= Date.parse(latest.markedAt))
+      ) {
+        latest = { ...item, mark, markedAt };
+      }
+    }
+    return latest;
+  });
 }
 
 function drop(userId: UserId, isDropped: (waiting: WaitingMark) => boolean): void {

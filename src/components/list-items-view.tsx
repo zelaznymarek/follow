@@ -1,13 +1,16 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { type AccessibilityActionEvent, Platform, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { SwipeToMark } from '@/components/swipe-to-mark';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { type ListItem, QUANTITY_MAX_LENGTH } from '@/lib/list-items';
+import { MARK_LABELS } from '@/lib/mark-steps';
 import type { RequestResult } from '@/lib/request';
+import type { Mark } from '@/lib/waiting-marks';
 
 const QUANTITY_MESSAGES = {
   offline: 'Changing the quantity needs a connection.',
@@ -19,8 +22,22 @@ const REMOVE_MESSAGES = {
   error: "Couldn't remove the product. Try again.",
 } as const;
 
+const MARK_STYLES = {
+  bought: { text: 'bought', background: 'boughtBackground' },
+  unavailable: { text: 'error', background: 'unavailableBackground' },
+} as const;
+
+/** What screen readers offer on a phone in place of swiping. */
+const MARK_ACTIONS: { name: string; label: string; mark: Mark }[] = [
+  { name: 'bought', label: 'Mark bought', mark: 'bought' },
+  { name: 'unavailable', label: 'Mark unavailable', mark: 'unavailable' },
+  { name: 'clear', label: 'Clear mark', mark: null },
+];
+
 export type ListItemsViewProps = {
   items: ListItem[];
+  /** Marks the item, or clears its mark with `null`. */
+  onMark: (item: ListItem, mark: Mark) => void;
   /** Saves a typed quantity (blank clears it); resolves once `items` are up to date. */
   onSetQuantity: (item: ListItem, quantity: string) => Promise<RequestResult<string | null>>;
   /** Asks and removes the item; resolves once `items` are up to date, with `null` when cancelled. */
@@ -34,6 +51,7 @@ export type ListItemsViewProps = {
 /** The products on a list, in the order given; the data comes from props so every state can be shown. */
 export function ListItemsView({
   items,
+  onMark,
   onSetQuantity,
   onRemove,
   initialEditingId,
@@ -55,6 +73,7 @@ export function ListItemsView({
           onEdit={() => setEditingId(item.id)}
           // Another row may have been opened while this one was saving; that one stays open.
           onClose={() => setEditingId((current) => (current === item.id ? null : current))}
+          onMark={onMark}
           onSetQuantity={onSetQuantity}
           onRemove={onRemove}
           initialError={initialError?.itemId === item.id ? initialError.message : null}
@@ -64,7 +83,7 @@ export function ListItemsView({
   );
 }
 
-type ItemRowProps = Pick<ListItemsViewProps, 'onSetQuantity' | 'onRemove'> & {
+type ItemRowProps = Pick<ListItemsViewProps, 'onMark' | 'onSetQuantity' | 'onRemove'> & {
   item: ListItem;
   editing: boolean;
   onEdit: () => void;
@@ -77,6 +96,7 @@ function ItemRow({
   editing,
   onEdit,
   onClose,
+  onMark,
   onSetQuantity,
   onRemove,
   initialError,
@@ -133,14 +153,78 @@ function ItemRow({
     }
   }
 
-  return (
-    <Card style={styles.row}>
-      <View style={styles.names}>
-        <ThemedText type="smallBold">{item.product.name}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {item.zone.name}
+  const canMark = !editing && !removing;
+  const markLabel = item.mark && MARK_LABELS[item.mark];
+
+  function handleMark(mark: Mark) {
+    onMark(item, mark);
+  }
+
+  function handleAccessibilityAction({ nativeEvent }: AccessibilityActionEvent) {
+    const action = MARK_ACTIONS.find(({ name }) => name === nativeEvent.actionName);
+    if (canMark && action) {
+      handleMark(action.mark);
+    }
+  }
+
+  const names = (
+    <>
+      <ThemedText type="smallBold">{item.product.name}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        {item.zone.name}
+      </ThemedText>
+      {item.mark ? (
+        <ThemedText type="smallBold" themeColor={MARK_STYLES[item.mark].text}>
+          {markLabel}
         </ThemedText>
-      </View>
+      ) : null}
+    </>
+  );
+
+  const row = (
+    <Card
+      type={item.mark ? MARK_STYLES[item.mark].background : 'backgroundElement'}
+      style={styles.row}>
+      {Platform.OS === 'web' ? (
+        <>
+          <View style={styles.names}>{names}</View>
+          <View style={styles.actions}>
+            {(['bought', 'unavailable'] as const).map((mark) => {
+              const active = item.mark === mark;
+              return (
+                <View key={mark} style={styles.action}>
+                  <Button
+                    title={MARK_LABELS[mark]}
+                    accessibilityLabel={`${MARK_LABELS[mark]}: ${item.product.name}`}
+                    onPress={() => handleMark(active ? null : mark)}
+                    disabled={!canMark}
+                    toggled={active}
+                    variant={active ? 'primary' : 'secondary'}
+                  />
+                </View>
+              );
+            })}
+          </View>
+        </>
+      ) : (
+        <View
+          accessible
+          accessibilityLabel={[item.product.name, item.zone.name, markLabel]
+            .filter(Boolean)
+            .join(', ')}
+          accessibilityActions={
+            canMark
+              ? MARK_ACTIONS.filter(({ mark }) => mark !== item.mark).map(({ name, label }) => ({
+                  name,
+                  label,
+                }))
+              : []
+          }
+          onAccessibilityAction={handleAccessibilityAction}
+          style={styles.names}>
+          {names}
+        </View>
+      )}
       {editing ? (
         <>
           <TextField
@@ -194,6 +278,12 @@ function ItemRow({
         </ThemedText>
       ) : null}
     </Card>
+  );
+
+  return (
+    <SwipeToMark mark={item.mark} enabled={canMark} onMark={handleMark}>
+      {row}
+    </SwipeToMark>
   );
 }
 

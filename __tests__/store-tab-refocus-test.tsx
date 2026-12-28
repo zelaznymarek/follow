@@ -16,6 +16,7 @@ type StoreName = Pick<Store, 'id' | 'name'>;
 jest.mock('@/hooks/use-session', () => ({
   useSession: () => ({
     status: 'signed-in',
+    userId: null,
     email: 'a@b.co',
     signIn: jest.fn(),
     register: jest.fn(),
@@ -54,6 +55,9 @@ jest.mock('@/lib/store', () => ({
   deleteZone: (_id: string): Promise<RequestResult<void>> =>
     Promise.resolve({ ok: false, reason: 'error' }),
 }));
+
+// Without a user id no session is checked, but the module loads the Supabase client.
+jest.mock('@/lib/supabase', () => ({ getSupabase: jest.fn() }));
 
 // The signed-in layout starts the sender, which needs the Supabase client.
 jest.mock('@/lib/mark-sender', () => ({ startMarkSender: () => () => {} }));

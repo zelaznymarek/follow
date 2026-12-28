@@ -1,4 +1,4 @@
-import { readStored, removeStored, writeStored } from '@/lib/device-storage';
+import { readStored, removeStored, storedNames, writeStored } from '@/lib/device-storage';
 
 const storage = new Map<string, string>();
 const setItem = jest.fn((key: string, value: string) => void storage.set(key, value));
@@ -16,6 +16,10 @@ let warn: jest.SpyInstance;
 beforeEach(() => {
   storage.clear();
   installStorage({
+    get length() {
+      return storage.size;
+    },
+    key: (index: number) => [...storage.keys()][index] ?? null,
     getItem: (key: string) => storage.get(key) ?? null,
     setItem,
     removeItem: (key: string) => void storage.delete(key),
@@ -34,6 +38,16 @@ test('a value is stored under the versioned key of its account and read back', (
   expect(readStored('user-1', 'numbers', isNumbers)).toEqual([1, 2]);
   expect(readStored('user-2', 'numbers', isNumbers)).toBeNull();
   expect(warn).not.toHaveBeenCalled();
+});
+
+test('stored names are listed by prefix, for one account and this version only', () => {
+  storage.set('follow:v1:user-1:list:a', '1');
+  storage.set('follow:v1:user-1:other', '2');
+  storage.set('follow:v1:user-1:list:b', '3');
+  storage.set('follow:v1:user-2:list:c', '4');
+  storage.set('follow:v2:user-1:list:d', '5');
+
+  expect(storedNames('user-1', 'list:')).toEqual(['list:a', 'list:b']);
 });
 
 test('removing a value leaves other names, accounts and versions in place', () => {

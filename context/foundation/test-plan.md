@@ -216,7 +216,7 @@ Rules:
 Offline marks (FR-026) are covered at the device-storage and Supabase-client edges. Copy
 `__tests__/mark-sender-test.ts` (sending) or `__tests__/waiting-marks-test.ts` (storing).
 
-- Fake only the edges: an in-memory `localStorage` on `globalThis` (a `Map` behind `getItem`, `setItem` and `removeItem`; jest-expo stubs `ExpoSQLite`) and `getSupabase()` from `@/lib/supabase`. The real `request.ts`, `waiting-marks.ts` and `mark-sender.ts` run.
+- Fake only the edges: an in-memory `localStorage` on `globalThis` (a `Map` behind `getItem`, `setItem` and `removeItem`, plus `length` and `key` when saved lists are involved, because they are found by key; jest-expo stubs `ExpoSQLite`) and `getSupabase()` from `@/lib/supabase`. The real `request.ts`, `waiting-marks.ts` and `mark-sender.ts` run.
 - Server answers are postgrest responses, not data-module results:
   - unreachable: `status: 0` with an error;
   - no answer: a promise that never settles, plus fake timers advanced by `LOAD_TIMEOUT_MS`;

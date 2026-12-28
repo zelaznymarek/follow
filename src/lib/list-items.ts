@@ -1,7 +1,7 @@
 import type { Tables } from '@/lib/database.types';
 import { type Query, type RequestResult, run, runUnique } from '@/lib/request';
 import { getSupabase } from '@/lib/supabase';
-import type { WaitingMark } from '@/lib/waiting-marks';
+import { isMark, type Mark, type WaitingMark } from '@/lib/waiting-marks';
 
 /** Longest quantity; matches the database check on `list_items.quantity`. */
 export const QUANTITY_MAX_LENGTH = 20;
@@ -11,6 +11,9 @@ export type ListItem = {
   quantity: string | null;
   product: { id: string; name: string };
   zone: { id: string; name: string };
+  mark: Mark;
+  /** When the mark was last changed, an undo included; `null` when the item was never marked. */
+  markedAt: string | null;
 };
 
 /** Where a new product goes; `null` for a remembered one, which keeps its zone. */
@@ -18,17 +21,24 @@ export type ZoneChoice = { zoneId: string } | { newZoneName: string } | null;
 
 export type NewListItem = { listId: string; name: string; quantity: string; zone: ZoneChoice };
 
-type ListItemRow = Pick<Tables<'list_items'>, 'id' | 'quantity'> & {
+type ListItemRow = Pick<Tables<'list_items'>, 'id' | 'quantity' | 'mark' | 'marked_at'> & {
   products: Pick<Tables<'products'>, 'id' | 'name'> & {
     zones: Pick<Tables<'zones'>, 'id' | 'name'>;
   };
 };
 
-const LIST_ITEM_COLUMNS = 'id, quantity, products(id, name, zones(id, name))';
+const LIST_ITEM_COLUMNS = 'id, quantity, mark, marked_at, products(id, name, zones(id, name))';
 
 function toListItem(row: ListItemRow): ListItem {
   const { zones: zone, ...product } = row.products;
-  return { id: row.id, quantity: row.quantity, product, zone };
+  return {
+    id: row.id,
+    quantity: row.quantity,
+    product,
+    zone,
+    mark: isMark(row.mark) ? row.mark : null,
+    markedAt: row.marked_at,
+  };
 }
 
 function runItems<T, U>(

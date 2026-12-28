@@ -1,14 +1,19 @@
-import { userEvent } from '@testing-library/react-native';
+import { fireEvent, userEvent } from '@testing-library/react-native';
 import { Stack } from 'expo-router';
-import { renderRouter, screen, testRouter } from 'expo-router/testing-library';
+import { act, renderRouter, screen, testRouter } from 'expo-router/testing-library';
+import type { ReactNode } from 'react';
 import { Alert, type AlertButton, Text } from 'react-native';
 
 import ListScreen from '@/app/(app)/(lists)/lists/[id]';
+import { Colors } from '@/constants/theme';
 import type { ListItem, NewListItem } from '@/lib/list-items';
+import { sendWaitingMarks, startMarkSender } from '@/lib/mark-sender';
 import type { Product } from '@/lib/products';
 import type { RequestResult } from '@/lib/request';
+import { readMyLists, readOpenedList } from '@/lib/saved-lists';
 import type { ListsResult, ShoppingList } from '@/lib/shopping-lists';
 import type { Store, Zone } from '@/lib/store';
+import { readWaitingMarks, setWaitingMark } from '@/lib/waiting-marks';
 
 const mockFetchList = jest.fn<Promise<ListsResult<ShoppingList | null>>, [string]>();
 const mockDeleteList = jest.fn<Promise<ListsResult<null>>, [string]>();
@@ -25,7 +30,46 @@ const mockRemoveListItem = jest.fn<Promise<RequestResult<void>>, [string]>();
 const mockFetchProducts = jest.fn<Promise<RequestResult<Product[]>>, []>();
 const mockFetchStore = jest.fn<Promise<RequestResult<Store | null>>, []>();
 
-jest.mock('@/lib/supabase', () => ({ getSupabase: jest.fn() }));
+let mockUserId: string | null = 'user-1';
+const mockGetSession = jest.fn();
+const mockSetItemMark = jest.fn<Promise<unknown>, [args: Record<string, unknown>]>();
+
+jest.mock('@/hooks/use-session', () => ({ useSession: () => ({ userId: mockUserId }) }));
+
+jest.mock('@/lib/supabase', () => ({
+  getSupabase: () => ({
+    auth: { getSession: mockGetSession },
+    rpc: (_name: string, args: Record<string, unknown>) => ({
+      abortSignal: () => mockSetItemMark(args),
+    }),
+  }),
+}));
+
+/** The account the app shows, and the one the Supabase client sends requests as. */
+function signInAs(userId: string | null, sessionUserId = userId) {
+  mockUserId = userId;
+  mockGetSession.mockResolvedValue({
+    data: { session: sessionUserId && { user: { id: sessionUserId } } },
+    error: null,
+  });
+}
+
+const storage = new Map<string, string>();
+
+beforeAll(() => {
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      get length() {
+        return storage.size;
+      },
+      key: (index: number) => [...storage.keys()][index] ?? null,
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => void storage.set(key, value),
+      removeItem: (key: string) => void storage.delete(key),
+    },
+  });
+});
 
 jest.mock('@/lib/list-items', () => ({
   QUANTITY_MAX_LENGTH: 20,
@@ -33,6 +77,17 @@ jest.mock('@/lib/list-items', () => ({
   addListItem: (item: NewListItem) => mockAddListItem(item),
   setItemQuantity: (id: string, quantity: string) => mockSetItemQuantity(id, quantity),
   removeListItem: (id: string) => mockRemoveListItem(id),
+  // Marks are sent by the real code; only the Supabase client is faked.
+  sendItemMark:
+    jest.requireActual<typeof import('@/lib/list-items')>('@/lib/list-items').sendItemMark,
+}));
+
+// The Reanimated mock of expo-router/testing-library is too small for the real swipeable row; swipes are
+// tested in swipe-to-mark-test.tsx.
+jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => ({
+  __esModule: true,
+  SwipeDirection: { LEFT: 'left', RIGHT: 'right' },
+  default: ({ children }: { children: ReactNode }) => children,
 }));
 
 jest.mock('@/lib/products', () => ({
@@ -59,13 +114,19 @@ const MILK_ITEM: ListItem = {
   quantity: '2',
   product: { id: MILK.id, name: MILK.name },
   zone: { id: DAIRY.id, name: DAIRY.name },
+  mark: null,
+  markedAt: null,
 };
 const BREAD_ITEM: ListItem = {
   id: 'item-2',
   quantity: null,
   product: { id: 'product-2', name: 'Bread' },
   zone: { id: BAKERY.id, name: BAKERY.name },
+  mark: null,
+  markedAt: null,
 };
+
+const NEVER_OPENED = "This list hasn't been opened on this phone yet. Connect to load it.";
 
 /** Opens the list on top of a My lists stub, as tapping a row would. */
 async function openList() {
@@ -90,6 +151,8 @@ function answerConfirmation(answer: 'Cancel' | 'Delete' | 'Remove') {
 
 beforeEach(() => {
   jest.restoreAllMocks();
+  storage.clear();
+  signInAs('user-1');
   mockFetchList.mockReset();
   mockDeleteList.mockReset();
   mockFetchList.mockResolvedValue({ ok: true, data: LIST });
@@ -100,6 +163,7 @@ beforeEach(() => {
   mockRemoveListItem.mockReset().mockResolvedValue({ ok: true, data: undefined });
   mockFetchProducts.mockReset().mockResolvedValue({ ok: true, data: [MILK] });
   mockFetchStore.mockReset().mockResolvedValue({ ok: true, data: STORE });
+  mockSetItemMark.mockReset().mockResolvedValue({ data: true, error: null, status: 200 });
 });
 
 describe('<ListScreen />', () => {
@@ -144,9 +208,7 @@ describe('<ListScreen />', () => {
     mockFetchList.mockResolvedValueOnce({ ok: false, reason: 'offline' });
     await openList();
 
-    expect(
-      await screen.findByText("You're offline — this list will load when you're back online.")
-    ).toBeOnTheScreen();
+    expect(await screen.findByText(NEVER_OPENED)).toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole('button', { name: 'Retry' }));
 
     expect(await screen.findByText('No products yet')).toBeOnTheScreen();
@@ -470,5 +532,318 @@ describe('<ListScreen /> removing a product', () => {
     await screen.findByText('Removing needs a connection.');
     expectAssertiveAlert('Removing needs a connection.');
     expect(screen.getByText('Milk')).toBeOnTheScreen();
+  });
+});
+
+describe('<ListScreen /> saved copy', () => {
+  const OFFLINE = { ok: false, reason: 'offline' } as const;
+  const OFFLINE_LINE = "You're offline. Showing the list saved on this phone.";
+  const ERROR_LINE = "Couldn't refresh this list. Showing the copy saved on this phone.";
+
+  // Removed lists are remembered for as long as the app runs, so each test opens its own list.
+  let listNumber = 100;
+  let list: ShoppingList;
+
+  async function open() {
+    const app = await renderRouter({
+      _layout: () => <Stack />,
+      index: () => <Text>My lists screen</Text>,
+      'lists/[id]': ListScreen,
+      store: () => <Text>Store screen</Text>,
+    });
+    await testRouter.push(`/lists/${list.id}`);
+    return app;
+  }
+
+  /** Opens the list once online, then closes the app; only the device storage is kept. */
+  async function openOnlineOnce() {
+    const app = await open();
+    await screen.findByLabelText('Product');
+    await app.unmount();
+  }
+
+  function goOffline() {
+    mockFetchList.mockResolvedValue(OFFLINE);
+    mockFetchListItems.mockResolvedValue(OFFLINE);
+    mockFetchProducts.mockResolvedValue(OFFLINE);
+    mockFetchStore.mockResolvedValue(OFFLINE);
+  }
+
+  beforeEach(() => {
+    listNumber += 1;
+    list = { ...LIST, id: `list-${listNumber}` };
+    mockFetchList.mockResolvedValue({ ok: true, data: list });
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK_ITEM] });
+  });
+
+  test('opens offline after a fresh start with one message and no form, and Retry loads it', async () => {
+    await openOnlineOnce();
+    goOffline();
+    await open();
+
+    expect(await screen.findByText(OFFLINE_LINE)).toHaveProp('accessibilityLiveRegion', 'polite');
+    expect(screen.getByText('Weekend')).toBeOnTheScreen();
+    expect(screen.getByText('Milk')).toBeOnTheScreen();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
+    expect(screen.queryByLabelText('Product')).not.toBeOnTheScreen();
+
+    mockFetchList.mockResolvedValue({ ok: true, data: list });
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK_ITEM, BREAD_ITEM] });
+    mockFetchProducts.mockResolvedValue({ ok: true, data: [MILK] });
+    mockFetchStore.mockResolvedValue({ ok: true, data: STORE });
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByLabelText('Product')).toBeOnTheScreen();
+    expect(screen.getByText('Bread')).toBeOnTheScreen();
+    expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
+  });
+
+  test('says so when refreshing it fails', async () => {
+    await openOnlineOnce();
+    mockFetchListItems.mockResolvedValue({ ok: false, reason: 'error' });
+    await open();
+
+    expect(await screen.findByText(ERROR_LINE)).toBeOnTheScreen();
+    expect(screen.getByText('Milk')).toBeOnTheScreen();
+  });
+
+  test('shows before a slow answer without a spinner, and is then replaced', async () => {
+    await openOnlineOnce();
+    let answer: (result: RequestResult<ListItem[]>) => void = () => {};
+    mockFetchListItems.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      })
+    );
+    await open();
+
+    expect(await screen.findByText('Milk')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Loading list')).not.toBeOnTheScreen();
+
+    await act(async () => answer({ ok: true, data: [BREAD_ITEM] }));
+    expect(await screen.findByText('Bread')).toBeOnTheScreen();
+    expect(screen.queryByText('Milk')).not.toBeOnTheScreen();
+    expect(readOpenedList('user-1', list.id)?.items).toEqual([BREAD_ITEM]);
+  });
+
+  test('a list never opened here says so offline', async () => {
+    goOffline();
+    await open();
+
+    expect(await screen.findByText(NEVER_OPENED)).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeOnTheScreen();
+  });
+
+  test('items are shown and saved when only the products fail', async () => {
+    mockFetchProducts.mockResolvedValue({ ok: false, reason: 'error' });
+    await open();
+
+    expect(await screen.findByText('Milk')).toBeOnTheScreen();
+    expect(screen.getByText(ERROR_LINE)).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Product')).not.toBeOnTheScreen();
+    expect(readOpenedList('user-1', list.id)?.items).toEqual([MILK_ITEM]);
+  });
+
+  test('a list deleted elsewhere loses its copy and its waiting marks', async () => {
+    await openOnlineOnce();
+    setWaitingMark('user-1', { itemId: MILK_ITEM.id, listId: list.id, mark: 'bought' });
+    mockFetchList.mockResolvedValue({ ok: true, data: null });
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [] });
+    await open();
+
+    expect(await screen.findByText('This list no longer exists.')).toBeOnTheScreen();
+    expect(readOpenedList('user-1', list.id)).toBeNull();
+    expect(readMyLists('user-1')).toEqual([]);
+    expect(readWaitingMarks('user-1')).toEqual([]);
+  });
+
+  test.each([
+    ['no session', null],
+    ["another user's session", 'user-2'],
+  ])('a list not found under %s keeps its copy and marks', async (_case, sessionUser) => {
+    await openOnlineOnce();
+    setWaitingMark('user-1', { itemId: MILK_ITEM.id, listId: list.id, mark: 'bought' });
+    const before = new Map(storage);
+    signInAs('user-1', sessionUser);
+    mockFetchList.mockResolvedValue({ ok: true, data: null });
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [] });
+    await open();
+
+    expect(await screen.findByText(ERROR_LINE)).toBeOnTheScreen();
+    expect(screen.getByText('Milk')).toBeOnTheScreen();
+    expect(storage).toEqual(before);
+  });
+
+  test('another account does not see it', async () => {
+    await openOnlineOnce();
+    goOffline();
+    signInAs('user-2');
+    await open();
+
+    expect(await screen.findByText(NEVER_OPENED)).toBeOnTheScreen();
+    expect(screen.queryByText('Milk')).not.toBeOnTheScreen();
+  });
+
+  test('deleting removes it only once the server confirmed', async () => {
+    mockDeleteList.mockResolvedValueOnce(OFFLINE);
+    await open();
+    await screen.findByLabelText('Product');
+    const user = userEvent.setup();
+
+    answerConfirmation('Delete');
+    await user.press(screen.getByRole('button', { name: 'Delete list' }));
+    await screen.findByText('Deleting needs a connection.');
+    expect(readOpenedList('user-1', list.id)).not.toBeNull();
+
+    answerConfirmation('Delete');
+    await user.press(screen.getByRole('button', { name: 'Delete list' }));
+    expect(await screen.findByText('My lists screen')).toBeOnTheScreen();
+    expect(readOpenedList('user-1', list.id)).toBeNull();
+    expect(readMyLists('user-1')).toEqual([]);
+  });
+
+  test('a removed item leaves the copy with its mark, also when the refresh fails', async () => {
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK_ITEM, BREAD_ITEM] });
+    await open();
+    await screen.findByLabelText('Product');
+    setWaitingMark('user-1', { itemId: MILK_ITEM.id, listId: list.id, mark: 'bought' });
+    mockFetchListItems.mockResolvedValue(OFFLINE);
+
+    answerConfirmation('Remove');
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Remove Milk' }));
+
+    expect(await screen.findByText(OFFLINE_LINE)).toBeOnTheScreen();
+    expect(screen.queryByText('Milk')).not.toBeOnTheScreen();
+    expect(readOpenedList('user-1', list.id)?.items).toEqual([BREAD_ITEM]);
+    expect(readWaitingMarks('user-1')).toEqual([]);
+  });
+
+  describe('marking', () => {
+    /** Uses a screen-reader action on a product's row, found by all that is read out for it. */
+    async function mark(label: string, actionName: string) {
+      await fireEvent(screen.getByLabelText(label), 'accessibilityAction', {
+        nativeEvent: { actionName },
+      });
+    }
+
+    function actionLabels(label: string) {
+      const actions: { label: string }[] = screen.getByLabelText(label).props.accessibilityActions;
+      return actions.map((action) => action.label);
+    }
+
+    beforeEach(() => {
+      mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK_ITEM, BREAD_ITEM] });
+    });
+
+    test('a screen-reader action shows the mark at once, offline as well', async () => {
+      await openOnlineOnce();
+      goOffline();
+      await open();
+      await screen.findByText(OFFLINE_LINE);
+      expect(actionLabels('Milk, Dairy')).toEqual(['Mark bought', 'Mark unavailable']);
+
+      await mark('Milk, Dairy', 'bought');
+      expect(screen.getByText('Bought')).toHaveStyle({ color: Colors.light.bought });
+      expect(screen.getByLabelText('Milk, Dairy, Bought').parent).toHaveStyle({
+        backgroundColor: Colors.light.boughtBackground,
+      });
+      expect(actionLabels('Milk, Dairy, Bought')).toEqual(['Mark unavailable', 'Clear mark']);
+
+      await mark('Milk, Dairy, Bought', 'unavailable');
+      expect(screen.queryByText('Bought')).not.toBeOnTheScreen();
+      expect(screen.getByText('Unavailable')).toHaveStyle({ color: Colors.light.error });
+      expect(screen.getByLabelText('Milk, Dairy, Unavailable').parent).toHaveStyle({
+        backgroundColor: Colors.light.unavailableBackground,
+      });
+      expect(actionLabels('Milk, Dairy, Unavailable')).toEqual(['Mark bought', 'Clear mark']);
+
+      await mark('Milk, Dairy, Unavailable', 'clear');
+      expect(screen.getByLabelText('Milk, Dairy')).toBeOnTheScreen();
+      expect(screen.queryByText('Unavailable')).not.toBeOnTheScreen();
+    });
+
+    test('marked items stay in place, without a reload or a word about waiting', async () => {
+      await open();
+      await screen.findByLabelText('Product');
+      const loads = mockFetchListItems.mock.calls.length;
+
+      await mark('Milk, Dairy', 'bought');
+      await mark('Bread, Bakery', 'unavailable');
+
+      const names = screen.getAllByText(/^(Milk|Bread)$/);
+      expect(names.map((node) => node.props.children)).toEqual(['Milk', 'Bread']);
+      expect(readWaitingMarks('user-1')).toHaveLength(2);
+      expect(mockFetchListItems).toHaveBeenCalledTimes(loads);
+      expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
+      expect(screen.queryByText(/wait|sync|pending|sent|sending/i)).not.toBeOnTheScreen();
+    });
+
+    test('a mark made offline is there after a fresh start and is sent once', async () => {
+      await openOnlineOnce();
+      goOffline();
+      mockSetItemMark.mockResolvedValue({ data: null, error: { message: 'offline' }, status: 0 });
+      const stopFirst = startMarkSender('user-1');
+      const app = await open();
+      await screen.findByText(OFFLINE_LINE);
+      await mark('Milk, Dairy', 'bought');
+      await act(() => sendWaitingMarks('user-1'));
+      stopFirst();
+      await app.unmount();
+
+      await open();
+      expect(await screen.findByLabelText('Milk, Dairy, Bought')).toBeOnTheScreen();
+      expect(readWaitingMarks('user-1')).toHaveLength(1);
+
+      mockSetItemMark.mockReset().mockResolvedValue({ data: true, error: null, status: 200 });
+      const stopSecond = startMarkSender('user-1');
+      await act(() => sendWaitingMarks('user-1'));
+      await act(() => sendWaitingMarks('user-1'));
+      stopSecond();
+
+      expect(mockSetItemMark).toHaveBeenCalledTimes(1);
+      expect(mockSetItemMark).toHaveBeenCalledWith(
+        expect.objectContaining({ p_item_id: MILK_ITEM.id, p_mark: 'bought' })
+      );
+      expect(readWaitingMarks('user-1')).toEqual([]);
+      expect(screen.getByLabelText('Milk, Dairy, Bought')).toBeOnTheScreen();
+    });
+
+    test('a new mark is later than the one the item was loaded with', async () => {
+      const markedAt = '2099-01-01T00:00:00.000Z';
+      const item: ListItem = { ...MILK_ITEM, id: 'item-later', mark: 'bought', markedAt };
+      mockFetchListItems.mockResolvedValue({ ok: true, data: [item] });
+      await open();
+      await screen.findByLabelText('Product');
+
+      await mark('Milk, Dairy, Bought', 'clear');
+
+      expect(screen.getByLabelText('Milk, Dairy')).toBeOnTheScreen();
+      expect(readWaitingMarks('user-1')).toEqual([
+        { itemId: item.id, listId: list.id, mark: null, markedAt: '2099-01-01T00:00:00.001Z' },
+      ]);
+    });
+
+    test('is off while the quantity is being edited', async () => {
+      await open();
+      await userEvent
+        .setup()
+        .press(await screen.findByRole('button', { name: 'Quantity for Milk' }));
+
+      expect(actionLabels('Milk, Dairy')).toEqual([]);
+      await mark('Milk, Dairy', 'bought');
+      expect(readWaitingMarks('user-1')).toEqual([]);
+    });
+
+    test('without a known user id the mark is shown but not stored', async () => {
+      signInAs(null);
+      await open();
+      await screen.findByLabelText('Product');
+
+      await mark('Milk, Dairy', 'bought');
+
+      expect(screen.getByLabelText('Milk, Dairy, Bought')).toBeOnTheScreen();
+      expect(storage.size).toBe(0);
+    });
   });
 });

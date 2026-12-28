@@ -31,6 +31,9 @@ const LIST_STATES: { label: string; state: ShoppingListsState; lists: ShoppingLi
   { label: 'Empty', state: 'ready', lists: [] },
   { label: 'Offline', state: 'offline', lists: [] },
   { label: 'Error', state: 'error', lists: [] },
+  { label: 'Offline with saved lists', state: 'offline', lists: SAMPLE_LISTS },
+  { label: 'Error with saved lists', state: 'error', lists: SAMPLE_LISTS },
+  { label: 'Retrying with saved lists', state: 'loading', lists: SAMPLE_LISTS },
 ];
 
 const SAMPLE_ZONES: Zone[] = [
@@ -50,19 +53,32 @@ const SAMPLE_ITEMS: ListItem[] = [
     quantity: '2',
     product: { id: 'product-1', name: 'Milk' },
     zone: { id: 'zone-3', name: 'Dairy' },
+    mark: null,
+    markedAt: null,
   },
   {
     id: 'item-2',
     quantity: null,
     product: { id: 'product-2', name: 'Bread' },
     zone: { id: 'zone-2', name: 'Bakery' },
+    mark: null,
+    markedAt: null,
   },
   {
     id: 'item-3',
     quantity: '300g',
     product: { id: 'product-3', name: 'Cherry tomatoes on the vine from the local farm' },
     zone: { id: 'zone-1', name: 'Fruit and vegetables' },
+    mark: null,
+    markedAt: null,
   },
+];
+
+const MARKED_ITEMS: ListItem[] = [
+  { ...SAMPLE_ITEMS[0], mark: 'bought', markedAt: '2026-11-20T12:00:00Z' },
+  { ...SAMPLE_ITEMS[1], mark: 'unavailable', markedAt: '2026-11-20T12:00:00Z' },
+  { ...SAMPLE_ITEMS[2], mark: 'bought', markedAt: '2026-11-20T12:00:00Z' },
+  { ...SAMPLE_ITEMS[2], id: 'item-4', mark: 'unavailable', markedAt: '2026-11-20T12:00:00Z' },
 ];
 
 const FORM_STATES: { label: string; name: string; zones: Zone[] }[] = [
@@ -86,7 +102,7 @@ async function removeNothing() {
   return null;
 }
 
-const ITEM_ACTIONS = { onSetQuantity: setNoQuantity, onRemove: removeNothing };
+const ITEM_ACTIONS = { onMark: noop, onSetQuantity: setNoQuantity, onRemove: removeNothing };
 
 /**
  * Dev-only page showing every state of My lists, a list's products and the shared components. Meant for web
@@ -129,6 +145,19 @@ function KitchenSink() {
           <View style={styles.column}>
             <ThemedText type="smallBold">Several</ThemedText>
             <ListItemsView items={SAMPLE_ITEMS} {...ITEM_ACTIONS} />
+          </View>
+          <View style={styles.column}>
+            <ThemedText type="smallBold">Marked</ThemedText>
+            <ListItemsView items={MARKED_ITEMS} {...ITEM_ACTIONS} />
+          </View>
+          <View style={styles.column}>
+            <ThemedText type="smallBold">Marked, editing and row error</ThemedText>
+            <ListItemsView
+              items={MARKED_ITEMS}
+              {...ITEM_ACTIONS}
+              initialEditingId="item-2"
+              initialError={{ itemId: 'item-1', message: 'Removing needs a connection.' }}
+            />
           </View>
           <View style={styles.column}>
             <ThemedText type="smallBold">Editing a quantity</ThemedText>

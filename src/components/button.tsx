@@ -16,6 +16,8 @@ export type ButtonProps = {
   accessibilityValue?: string;
   /** `primary` (accent) for the main action of a screen area; `secondary` (neutral) for helper actions. */
   variant?: 'primary' | 'secondary';
+  /** Web only: makes this a toggle button and says whether it is on. */
+  toggled?: boolean;
 };
 
 export function Button({
@@ -26,6 +28,7 @@ export function Button({
   accessibilityLabel,
   accessibilityValue,
   variant = 'primary',
+  toggled,
 }: ButtonProps) {
   const theme = useTheme();
   const inactive = disabled || loading;
@@ -38,6 +41,8 @@ export function Button({
       accessibilityLabel={accessibilityLabel}
       accessibilityValue={accessibilityValue ? { text: accessibilityValue } : undefined}
       accessibilityState={{ busy: loading }}
+      // React Native has no such state; react-native-web passes it on.
+      aria-pressed={toggled}
       disabled={inactive}
       onPress={onPress}
       style={({ pressed }) => [
