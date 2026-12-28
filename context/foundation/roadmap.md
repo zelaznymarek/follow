@@ -3,7 +3,7 @@ project: Follow
 version: 1
 status: draft                    # draft | active | locked
 created: 2026-11-15
-updated: 2026-11-22
+updated: 2026-12-28
 prd_version: 1
 main_goal: speed
 top_blocker: time
@@ -46,7 +46,7 @@ A household shopper arrives at the store with a list written in arbitrary order,
 | S-01 | account-sign-in        | register, sign in and stay signed in                                                 | F-01          | FR-001                                                     | done        |
 | S-02 | shopping-lists         | create, see, keep several, reopen and delete lists                                   | S-01          | FR-002, FR-003, FR-004, FR-005, FR-021                     | done        |
 | S-03 | store-and-zones        | name the store, define its zones and reorder them                                    | S-01          | FR-006, FR-007, FR-008                                     | done        |
-| S-04 | add-product-with-zone  | add a product to a list, giving it a zone the first time; remove a product           | S-02, S-03    | US-02, FR-010, FR-011, FR-012, FR-013, FR-020, FR-024      | planning |
+| S-04 | add-product-with-zone  | add a product to a list, giving it a zone the first time; remove a product           | S-02, S-03    | US-02, FR-010, FR-011, FR-012, FR-013, FR-020, FR-024      | done     |
 | S-05 | offline-marking        | swipe to mark bought/unavailable, undo, and keep marking with no connection          | S-04          | US-03, FR-018, FR-019, FR-023, FR-026, NFR: offline        | proposed |
 | S-06 | route-ordered-list     | see the list grouped under zone headings in route order, fast                        | S-04          | US-01, FR-015, NFR: list opens < 1 s                       | proposed |
 | S-07 | product-memory-search  | find a remembered product by part of its name; change a product's zone               | S-04          | FR-014, FR-022                                             | proposed |
@@ -153,7 +153,7 @@ Foundations below assume these are present and do NOT re-scaffold them.
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** The only way items get onto a list, so every later slice waits on it; it also carries the product's main friction — a mandatory zone on first use works against "adding takes seconds" (Open Roadmap Question 4).
-- **Status:** planning
+- **Status:** done
 
 ### S-05: Mark items in the store, even offline
 
@@ -259,3 +259,4 @@ This table is the clean handoff to Jira/Linear or any MCP-backed backlog. Includ
 - **S-01: user can register, sign in, and stay signed in on their phone.** — Archived 2026-11-20 → `context/archive/2026-11-18-account-sign-in/`. Lesson: —.
 - **S-02: user can create a list, see all their lists on one screen, keep several at once, reopen one later, and delete one.** — Archived 2026-11-20 → `context/archive/2026-11-20-shopping-lists/`. Lesson: —.
 - **S-03: user can name their store, define its zones, and change the zones' order in a view that shows zone names only.** — Archived 2026-11-21 → `context/archive/2026-11-21-store-and-zones/`. Lesson: —.
+- **S-04: user can add a product to a list by name, choosing an existing zone or creating a new one inline the first time the product appears (a new zone goes to the end of the route), and can remove a product from a list.** — Archived 2026-12-28 → `context/archive/2026-11-22-add-product-with-zone/`. Lesson: —.
