@@ -2,13 +2,20 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
+import { AddProductForm } from '@/components/add-product-form';
 import { Button } from '@/components/button';
+import { ListItemsView } from '@/components/list-items-view';
+import { NoStorePrompt } from '@/components/no-store-prompt';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { useListItems } from '@/hooks/use-list-items';
+import { useStore } from '@/hooks/use-store';
 import { useTheme } from '@/hooks/use-theme';
 import { confirmDelete } from '@/lib/confirm-delete';
+import { addListItem } from '@/lib/list-items';
 import { listTitle } from '@/lib/list-title';
+import type { Product } from '@/lib/products';
 import { deleteList, fetchList, type ShoppingList } from '@/lib/shopping-lists';
 
 type LoadState =
@@ -20,6 +27,8 @@ const MESSAGES = {
   missing: 'This list no longer exists.',
   offline: "You're offline — this list will load when you're back online.",
   error: "Couldn't load this list.",
+  storeOffline: "You're offline — your store will load when you're back online.",
+  storeError: "Couldn't load your store.",
   deleteOffline: 'Deleting needs a connection.',
   deleteError: "Couldn't delete the list. Try again.",
 } as const;
@@ -60,8 +69,21 @@ function useList(id: string) {
 
 export default function ListScreen() {
   const { id } = useLocalSearchParams<'/lists/[id]'>();
+  // Keyed by list, so another list never starts with this one's items.
+  return <ListDetails key={id} id={id} />;
+}
+
+function ListDetails({ id }: { id: string }) {
   const theme = useTheme();
   const { load, retry } = useList(id);
+  const {
+    state: itemsState,
+    items,
+    products,
+    reload: reloadItems,
+    refresh: refreshItems,
+  } = useListItems(id);
+  const { state: storeState, store, reload: reloadStore, refresh: refreshStore } = useStore();
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -88,7 +110,57 @@ export default function ListScreen() {
     }
   }
 
-  if (load.status === 'loading') {
+  function handleRetry() {
+    if (load.status !== 'ready') {
+      retry();
+    }
+    if (itemsState !== 'ready') {
+      reloadItems();
+    }
+    if (storeState === 'offline' || storeState === 'error') {
+      reloadStore();
+    }
+  }
+
+  function handleAdded() {
+    refreshItems();
+    refreshStore();
+  }
+
+  /** The add form, or what stands in for it while there is no store to take zones from. */
+  function renderAddProduct(knownProducts: Product[]) {
+    if (store) {
+      return (
+        <AddProductForm
+          products={knownProducts}
+          zones={store.zones}
+          onAdd={(input) => addListItem({ listId: id, ...input })}
+          onAdded={handleAdded}
+        />
+      );
+    }
+    if (storeState === 'loading') {
+      return <ActivityIndicator color={theme.text} accessibilityLabel="Loading store" />;
+    }
+    if (storeState === 'ready') {
+      return <NoStorePrompt onGoToStore={() => router.navigate('/store')} />;
+    }
+    return (
+      <View style={styles.reloadProblem}>
+        <ThemedText accessibilityRole="alert" accessibilityLiveRegion="polite">
+          {storeState === 'offline' ? MESSAGES.storeOffline : MESSAGES.storeError}
+        </ThemedText>
+        <Button title="Retry" onPress={reloadStore} variant="secondary" />
+      </View>
+    );
+  }
+
+  // The full-screen states only stand in for items that have never loaded; once they have, a failed
+  // or running reload keeps them (and any typed text) on screen.
+  if (
+    load.status === 'loading' ||
+    (load.status === 'ready' && !items && itemsState === 'loading')
+  ) {
     return (
       <ThemedView style={styles.centered}>
         <ActivityIndicator color={theme.text} accessibilityLabel="Loading list" />
@@ -96,7 +168,9 @@ export default function ListScreen() {
     );
   }
 
-  if (load.status !== 'ready') {
+  if (load.status !== 'ready' || !items || !products) {
+    const problem =
+      load.status === 'ready' ? (itemsState === 'offline' ? 'offline' : 'error') : load.status;
     return (
       <ThemedView style={styles.centered}>
         <View style={styles.section}>
@@ -104,10 +178,10 @@ export default function ListScreen() {
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
             style={styles.centeredText}>
-            {MESSAGES[load.status]}
+            {MESSAGES[problem]}
           </ThemedText>
-          {load.status === 'missing' ? null : (
-            <Button title="Retry" onPress={retry} variant="secondary" />
+          {problem === 'missing' ? null : (
+            <Button title="Retry" onPress={handleRetry} variant="secondary" />
           )}
         </View>
       </ThemedView>
@@ -117,10 +191,22 @@ export default function ListScreen() {
   return (
     <ThemedView style={styles.container}>
       <Stack.Screen options={{ title: listTitle(load.list) }} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.section}>
           <ThemedText type="subtitle">{listTitle(load.list)}</ThemedText>
-          <ThemedText themeColor="textSecondary">No products yet</ThemedText>
+          {itemsState === 'offline' || itemsState === 'error' ? (
+            <View style={styles.reloadProblem}>
+              <ThemedText accessibilityRole="alert" accessibilityLiveRegion="polite">
+                {MESSAGES[itemsState]}
+              </ThemedText>
+              <Button title="Retry" onPress={handleRetry} variant="secondary" />
+            </View>
+          ) : null}
+          {itemsState === 'loading' ? (
+            <ActivityIndicator color={theme.text} accessibilityLabel="Loading list" />
+          ) : null}
+          <ListItemsView items={items} />
+          {renderAddProduct(products)}
 
           {deleteError ? (
             <ThemedText
@@ -166,5 +252,8 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: MaxContentWidth / 2,
     gap: Spacing.three,
+  },
+  reloadProblem: {
+    gap: Spacing.two,
   },
 });

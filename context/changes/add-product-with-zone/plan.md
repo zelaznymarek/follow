@@ -539,28 +539,28 @@ new tables can stay.
 
 #### Automated
 
-- [x] 2.1 Lint passes: `npm run lint`
-- [x] 2.2 Type check passes: `npx tsc --noEmit`
-- [x] 2.3 Tests pass: `npm test`
+- [x] 2.1 Lint passes: `npm run lint` — 2508e69
+- [x] 2.2 Type check passes: `npx tsc --noEmit` — 2508e69
+- [x] 2.3 Tests pass: `npm test` — 2508e69
 
 #### Manual
 
-- [x] 2.4 After adding a product in that zone (via SQL editor or after Phase 3), deleting the zone shows "Products use this zone, so it can't be deleted." and the zone stays
+- [x] 2.4 After adding a product in that zone (via SQL editor or after Phase 3), deleting the zone shows "Products use this zone, so it can't be deleted." and the zone stays — 2508e69
 
 ### Phase 3: Add products on the list screen
 
 #### Automated
 
-- [ ] 3.1 Lint passes: `npm run lint`
-- [ ] 3.2 Type check passes: `npx tsc --noEmit`
-- [ ] 3.3 Tests pass, including the design-token scan: `npm test`
+- [x] 3.1 Lint passes: `npm run lint`
+- [x] 3.2 Type check passes: `npx tsc --noEmit`
+- [x] 3.3 Tests pass, including the design-token scan: `npm test`
 
 #### Manual
 
-- [ ] 3.4 On the web dev server and the emulator: add a new product with an existing zone, one with a new zone (it appears last on the Store tab), and a known product in a different case (no zone step, remembered zone shown)
-- [ ] 3.5 Adding a product already on the list shows "<Name> is already on this list." and adds nothing
-- [ ] 3.6 An account with no store sees the prompt, and "Go to Store" opens the Store tab; after naming the store and adding a zone there, the list offers that zone
-- [ ] 3.7 Kitchen-sink screenshots (desktop, mobile 390 px, dark) saved in `context/changes/add-product-with-zone/screenshots/`; chips wrap at 390 px
+- [x] 3.4 On the web dev server and the emulator: add a new product with an existing zone, one with a new zone (it appears last on the Store tab), and a known product in a different case (no zone step, remembered zone shown)
+- [x] 3.5 Adding a product already on the list shows "<Name> is already on this list." and adds nothing
+- [x] 3.6 An account with no store sees the prompt, and "Go to Store" opens the Store tab; after naming the store and adding a zone there, the list offers that zone
+- [x] 3.7 Kitchen-sink screenshots (desktop, mobile 390 px, dark) saved in `context/changes/add-product-with-zone/screenshots/`; chips wrap at 390 px
 
 ### Phase 4: Edit quantity and remove
 
