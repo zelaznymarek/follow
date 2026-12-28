@@ -171,6 +171,7 @@ then `npx supabase db push --remote --dry-run` (shows only the new migration); a
 - `npx supabase db push --remote --dry-run` output lists only the new `create_products_and_list_items` migration (run by the user, output pasted)
 - `sh scripts/gen-types.sh` succeeds and `src/lib/database.types.ts` contains `products`, `list_items` and `add_list_item`
 - Type check passes: `npx tsc --noEmit`
+- Database tests pass on the local stack: `npx supabase test db` (added 2026-12-28: the pgTAP suite landed after this plan was written)
 
 #### Manual Verification:
 
@@ -479,8 +480,9 @@ for manual confirmation from the human that the manual testing was successful be
 - `__tests__/list-screen-test.tsx` with `renderRouter` and mocked `@/lib/*`: add flow, zone step,
   no store, duplicates, quantity edit, remove with confirmation.
 - `__tests__/zone-screen-test.tsx`: in-use message.
-- The database function is not unit-tested (no local database in the test setup); it is exercised by
-  the Phase 3 and 4 manual checks against the hosted project.
+- The database function, grants and policies are tested with pgTAP on the local stack
+  (`supabase/tests/add_list_item_test.sql` and the `access_*_test.sql` files); the Phase 3 and 4 manual
+  checks exercise them against the hosted project.
 
 ### Manual Testing Steps:
 
@@ -523,14 +525,15 @@ new tables can stay.
 
 #### Automated
 
-- [ ] 1.1 `npx supabase db push --remote --dry-run` output lists only the new `create_products_and_list_items` migration (run by the user, output pasted)
-- [ ] 1.2 `sh scripts/gen-types.sh` succeeds and `src/lib/database.types.ts` contains `products`, `list_items` and `add_list_item`
-- [ ] 1.3 Type check passes: `npx tsc --noEmit`
+- [x] 1.1 `npx supabase db push --remote --dry-run` output lists only the new `create_products_and_list_items` migration (run by the user, output pasted)
+- [x] 1.2 `sh scripts/gen-types.sh` succeeds and `src/lib/database.types.ts` contains `products`, `list_items` and `add_list_item`
+- [x] 1.3 Type check passes: `npx tsc --noEmit`
+- [x] 1.6 Database tests pass on the local stack: `npx supabase test db`
 
 #### Manual
 
-- [ ] 1.4 `npx supabase migration list --remote` shows the migration applied on the hosted project
-- [ ] 1.5 A zone with no products can still be deleted from the Store tab (the new foreign key blocks only zones in use)
+- [x] 1.4 `npx supabase migration list --remote` shows the migration applied on the hosted project
+- [x] 1.5 A zone with no products can still be deleted from the Store tab (the new foreign key blocks only zones in use)
 
 ### Phase 2: Data modules
 

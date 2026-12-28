@@ -1,9 +1,9 @@
 ---
 change_id: add-product-with-zone
 title: Add product with zone
-status: planned
+status: implementing
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-28
 archived_at: null
 ---
 

@@ -222,5 +222,15 @@ Phases 1–3, roadmap F-01 `first-android-deploy`, on branch `chore/first-androi
 #### Follow-ups
 
 - **Web, offline first open.** In dev on web, opening a screen for the first time while offline fails with "Failed to fetch": expo-router (SDK 58) loads web routes on demand (`asyncRoutes`, on by default for web). Native is unaffected. Turning it off (`expo-router` plugin `asyncRoutes: { web: false }` in `app.json`) changes the runtime fingerprint, so it waits for the next native build.
-- **`shopping_lists` UPDATE grant (full review F5).** `authenticated` still has table-wide UPDATE on `shopping_lists`, so a user can PATCH `store_id` on their own lists (RLS and the composite FK allow only null or their own store). The next migration that touches `shopping_lists` (S-04/S-05) revokes it and grants UPDATE only on the columns the app writes, as the hardening migration did for `stores` and `zones`.
+- **`shopping_lists` UPDATE grant (full review F5).** Done in S-04: `20261228171713_create_products_and_list_items.sql` revokes UPDATE from `authenticated`; the app updates no list column.
 - **Add-zone keyboard (Phase 3 review F8, skipped).** Keyboard insets and Enter dropping focus on the add-zone field are unhandled; recheck on an iPhone when iOS ships.
+
+### 2026-12-28 — S-04 `add-product-with-zone`: migration
+
+| What | Value |
+| --- | --- |
+| Backup before the push | schema dump to `~/follow-backups/2026-12-28-pre-s04-schema.sql`, outside the repo, run by the user |
+| `20261228171713_create_products_and_list_items.sql` | Tables `public.products` (select/insert) and `public.list_items` (select/insert/delete, `update (quantity)`) for `authenticated`, RLS with owner policies, composite FKs on `(id, user_id)`; function `public.add_list_item` (security invoker), execute granted to `authenticated` only; `revoke update on public.shopping_lists from authenticated` |
+| Tested locally first | `npx supabase test db`: 7 files, 179 assertions, pass |
+| Applied by | the user, 2026-12-28: `db push --remote --dry-run` (listed only this migration), then `--yes`; `migration list --remote` shows it on remote |
+| Generated types | `sh scripts/gen-types.sh` → `src/lib/database.types.ts` (`products`, `list_items`, `add_list_item`) |

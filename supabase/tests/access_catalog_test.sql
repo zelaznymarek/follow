@@ -1,20 +1,20 @@
 -- Risks #3 and #4: the access contract, read from the catalog. Pins exactly what anon and
 -- authenticated may do on today's tables, ownership columns and non-ping functions, so a dropped grant
 -- (#3) or a leaked grant (#4) fails here and the failure names the object and the role. A schema-wide
--- guard then covers objects nobody listed yet (products arrive with S-04): every table in public has
+-- guard then covers objects nobody listed yet: every table in public has
 -- RLS on, no view readable by authenticated bypasses RLS, anon and PUBLIC hold nothing on any
 -- relation in public, anon can execute no function in public except ping, and no function in public
 -- runs security definer.
--- Runs as postgres throughout and creates no users. Expected sets are written by hand from the five
+-- Runs as postgres throughout and creates no users. Expected sets are written by hand from the
 -- migrations, never copied from catalog output.
 -- Exemptions: ping (anon execute, used by the keep-alive) and extension-owned functions. The security
 -- definer allow-list is empty. Any new exemption is added explicitly, with its reason in a comment,
 -- and a definer function also needs its own stranger scenario.
 begin;
-select plan(25);
+select plan(40);
 
 -- 1. Table privileges -------------------------------------------------------------------------
--- table_privs_are sees table-level grants only: UPDATE on stores and zones is column-level (section 2).
+-- table_privs_are sees table-level grants only: UPDATE on stores, zones and list_items is column-level (section 2).
 
 select table_privs_are(
   'public', 'shopping_lists', 'anon', '{}',
@@ -28,10 +28,18 @@ select table_privs_are(
   'public', 'zones', 'anon', '{}',
   'anon has no privilege on zones'
 );
+select table_privs_are(
+  'public', 'products', 'anon', '{}',
+  'anon has no privilege on products'
+);
+select table_privs_are(
+  'public', 'list_items', 'anon', '{}',
+  'anon has no privilege on list_items'
+);
 
 select table_privs_are(
-  'public', 'shopping_lists', 'authenticated', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
-  'authenticated has SELECT, INSERT, UPDATE, DELETE on shopping_lists'
+  'public', 'shopping_lists', 'authenticated', array['SELECT', 'INSERT', 'DELETE'],
+  'authenticated has SELECT, INSERT, DELETE on shopping_lists (no UPDATE)'
 );
 select table_privs_are(
   'public', 'stores', 'authenticated', array['SELECT', 'INSERT'],
@@ -40,6 +48,14 @@ select table_privs_are(
 select table_privs_are(
   'public', 'zones', 'authenticated', array['SELECT', 'INSERT', 'DELETE'],
   'authenticated has SELECT, INSERT, DELETE on zones (no table-wide UPDATE)'
+);
+select table_privs_are(
+  'public', 'products', 'authenticated', array['SELECT', 'INSERT'],
+  'authenticated has SELECT, INSERT on products (no UPDATE, no DELETE)'
+);
+select table_privs_are(
+  'public', 'list_items', 'authenticated', array['SELECT', 'INSERT', 'DELETE'],
+  'authenticated has SELECT, INSERT, DELETE on list_items (no table-wide UPDATE)'
 );
 
 -- 2. Column privileges ------------------------------------------------------------------------
@@ -80,6 +96,45 @@ select column_privs_are(
   'authenticated can update zones.position'
 );
 
+select column_privs_are(
+  'public', 'shopping_lists', 'user_id', 'authenticated', array['SELECT', 'INSERT'],
+  'authenticated cannot update shopping_lists.user_id'
+);
+select column_privs_are(
+  'public', 'shopping_lists', 'store_id', 'authenticated', array['SELECT', 'INSERT'],
+  'authenticated cannot update shopping_lists.store_id'
+);
+
+select column_privs_are(
+  'public', 'products', 'user_id', 'authenticated', array['SELECT', 'INSERT'],
+  'authenticated cannot update products.user_id'
+);
+select column_privs_are(
+  'public', 'products', 'zone_id', 'authenticated', array['SELECT', 'INSERT'],
+  'authenticated cannot update products.zone_id'
+);
+select column_privs_are(
+  'public', 'products', 'name', 'authenticated', array['SELECT', 'INSERT'],
+  'authenticated cannot update products.name'
+);
+
+select column_privs_are(
+  'public', 'list_items', 'user_id', 'authenticated', array['SELECT', 'INSERT'],
+  'authenticated cannot update list_items.user_id'
+);
+select column_privs_are(
+  'public', 'list_items', 'list_id', 'authenticated', array['SELECT', 'INSERT'],
+  'authenticated cannot update list_items.list_id'
+);
+select column_privs_are(
+  'public', 'list_items', 'product_id', 'authenticated', array['SELECT', 'INSERT'],
+  'authenticated cannot update list_items.product_id'
+);
+select column_privs_are(
+  'public', 'list_items', 'quantity', 'authenticated', array['SELECT', 'INSERT', 'UPDATE'],
+  'authenticated can update list_items.quantity'
+);
+
 -- 3. Function privileges ----------------------------------------------------------------------
 -- Trigger functions fire without the caller holding EXECUTE, so nobody is granted it.
 
@@ -90,6 +145,14 @@ select function_privs_are(
 select function_privs_are(
   'public', 'move_zone', array['uuid', 'text'], 'authenticated', array['EXECUTE'],
   'authenticated can execute move_zone(uuid, text)'
+);
+select function_privs_are(
+  'public', 'add_list_item', array['uuid', 'text', 'text', 'uuid', 'text'], 'anon', '{}',
+  'anon cannot execute add_list_item'
+);
+select function_privs_are(
+  'public', 'add_list_item', array['uuid', 'text', 'text', 'uuid', 'text'], 'authenticated', array['EXECUTE'],
+  'authenticated can execute add_list_item'
 );
 select function_privs_are(
   'public', 'zones_set_position', '{}', 'anon', '{}',
