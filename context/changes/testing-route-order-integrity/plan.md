@@ -463,22 +463,22 @@ None. No schema change. The `tests` schema exists only in the local database (dr
 
 #### Automated
 
-- [x] 2.1 `npx supabase test db` passes with every route-order scenario reported by its description
-- [x] 2.2 Deliberate break (local database only): `position ± 1` neighbour fails scenario 6, `count(*) + 1` append fails scenario 7; local `db reset` restores and the suite passes
-- [x] 2.3 `git diff --exit-code supabase/migrations package.json` shows no change
+- [x] 2.1 `npx supabase test db` passes with every route-order scenario reported by its description — ce33808
+- [x] 2.2 Deliberate break (local database only): `position ± 1` neighbour fails scenario 6, `count(*) + 1` append fails scenario 7; local `db reset` restores and the suite passes — ce33808
+- [x] 2.3 `git diff --exit-code supabase/migrations package.json` shows no change — ce33808
 
 #### Manual
 
-- [x] 2.4 Each expected name sequence matches its scenario description when re-derived by hand
+- [x] 2.4 Each expected name sequence matches its scenario description when re-derived by hand — ce33808
 
 ### Phase 3: Store re-focus after an edit (Risk #2, push → back)
 
 #### Automated
 
-- [ ] 3.1 `npx jest store-refocus` passes
-- [ ] 3.2 Deliberate break: mount-only `useEffect` in `use-store.ts` fails the rename, delete and reorder tests; reverted, `git diff --exit-code src/` clean
-- [ ] 3.3 `npm test` passes
-- [ ] 3.4 `npm run lint` passes
+- [x] 3.1 `npx jest store-refocus` passes
+- [x] 3.2 Deliberate break: mount-only `useEffect` in `use-store.ts` fails the rename, delete and reorder tests; reverted, `git diff --exit-code src/` clean
+- [x] 3.3 `npm test` passes
+- [x] 3.4 `npm run lint` passes
 
 ### Phase 4: Tab-switch re-focus (Risk #2, real app tree)
 
