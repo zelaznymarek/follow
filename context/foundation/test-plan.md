@@ -6,7 +6,7 @@
 >
 > Refresh: re-run `/10x-test-plan --refresh` when stale (see §8).
 >
-> Last updated: 2026-11-22
+> Last updated: 2026-12-28
 
 ## 1. Strategy
 
@@ -213,7 +213,21 @@ Rules:
 
 ### 6.5 Adding a test for offline and unreachable states
 
-- TBD — see §3 Phase 4 for the network-edge pattern (unreachable, timeout, 5xx) and the device smoke checklist.
+Offline marks (FR-026) are covered at the device-storage and Supabase-client edges. Copy
+`__tests__/mark-sender-test.ts` (sending) or `__tests__/waiting-marks-test.ts` (storing).
+
+- Fake only the edges: an in-memory `localStorage` on `globalThis` (a `Map` behind `getItem`, `setItem` and `removeItem`; jest-expo stubs `ExpoSQLite`) and `getSupabase()` from `@/lib/supabase`. The real `request.ts`, `waiting-marks.ts` and `mark-sender.ts` run.
+- Server answers are postgrest responses, not data-module results:
+  - unreachable: `status: 0` with an error;
+  - no answer: a promise that never settles, plus fake timers advanced by `LOAD_TIMEOUT_MS`;
+  - expired session: `getSession()` without a session, or `401` with code `42501` from the request.
+- For each answer assert whether the mark is kept, by reading it back with `readWaitingMarks`. A mark may go only after `true`, or after `false` with the same user's session still present.
+- Restart: `jest.resetModules()` and `require` the module again; only the `Map` survives.
+- Stored format: keep a hand-written JSON fixture per version, never one produced by the code. A new format adds a fixture and leaves the old one; a key with a newer version must stay untouched.
+- Screen tests that render `./src/app` mock `@/lib/mark-sender`, because the signed-in layout starts it.
+- Don't: mock `sendItemMark`'s result (it hides that `401` is an `error`, not `offline`); assert only that a request was made.
+- Prove the test can fail: drop the mark on `error` in `src/lib/mark-sender.ts`; the `401` test must go red. Revert.
+- TBD — see §3 Phase 4 for the other screens (unreachable, timeout, 5xx) and the device smoke checklist.
 
 ### 6.6 Per-rollout-phase notes
 
@@ -236,7 +250,7 @@ contributors should respect these unless the underlying assumption changes.
 
 - **Web build** — only Android is used; web is a starter by-product. Existing web-split files keep compiling under typecheck, but no tests target web behaviour. Re-evaluate if anyone starts using the web build. (Source: Phase 2 interview Q5.)
 - **Features parked by the PRD** — multiple stores, household sharing, creating lists, zones or stores offline. Re-evaluate when a milestone brings them in. (Source: PRD §Non-Goals.)
-- **Offline mark delivery (FR-026)** — not untested by choice, only deferred: the feature does not exist yet. Add it via `--refresh` when S-05 enters planning. (Source: challenger pass, roadmap S-05.)
+- **Offline mark delivery (FR-026) while the app is closed** — nothing is sent then by design; marks go out at the next launch with a connection. Storing and sending marks is tested (§6.5). (Source: `offline-marking` plan.)
 
 ## 8. Freshness Ledger
 

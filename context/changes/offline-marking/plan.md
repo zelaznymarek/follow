@@ -544,27 +544,27 @@ branch, so S-04 must reach `main` before the S-05 PR.
 
 #### Automated
 
-- [x] 1.1 Database tests pass on the local stack: `npx supabase test db`
-- [x] 1.2 `npx supabase db push --remote --dry-run` lists only the new `add_list_item_marks` migration (run by the user, output pasted)
-- [x] 1.3 `src/lib/database.types.ts` contains `mark`, `marked_at` and `set_item_mark` after `sh scripts/gen-types.sh`
-- [x] 1.4 Type check passes: `npx tsc --noEmit`
+- [x] 1.1 Database tests pass on the local stack: `npx supabase test db` — ad8ce8a
+- [x] 1.2 `npx supabase db push --remote --dry-run` lists only the new `add_list_item_marks` migration (run by the user, output pasted) — ad8ce8a
+- [x] 1.3 `src/lib/database.types.ts` contains `mark`, `marked_at` and `set_item_mark` after `sh scripts/gen-types.sh` — ad8ce8a
+- [x] 1.4 Type check passes: `npx tsc --noEmit` — ad8ce8a
 
 #### Manual
 
-- [x] 1.5 `npx supabase migration list --remote` shows the migration applied on the hosted project
-- [x] 1.6 The app already installed on the Pixel 5 still loads a list, adds a product and changes a quantity
+- [x] 1.5 `npx supabase migration list --remote` shows the migration applied on the hosted project — ad8ce8a
+- [x] 1.6 The app already installed on the Pixel 5 still loads a list, adds a product and changes a quantity — ad8ce8a
 
 ### Phase 2: Unsent marks and sending
 
 #### Automated
 
-- [ ] 2.1 Lint passes: `npm run lint`
-- [ ] 2.2 Type check passes: `npx tsc --noEmit`
-- [ ] 2.3 Tests pass: `npm test`
+- [x] 2.1 Lint passes: `npm run lint`
+- [x] 2.2 Type check passes: `npx tsc --noEmit`
+- [x] 2.3 Tests pass: `npm test`
 
 #### Manual
 
-- [ ] 2.4 On the web dev server, sign-in, reload and sign-out work as before, with no new console errors
+- [x] 2.4 On the web dev server, sign-in, reload and sign-out work as before, with no new console errors
 
 ### Phase 3: Reading offline
 

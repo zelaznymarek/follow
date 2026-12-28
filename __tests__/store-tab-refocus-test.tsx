@@ -55,6 +55,9 @@ jest.mock('@/lib/store', () => ({
     Promise.resolve({ ok: false, reason: 'error' }),
 }));
 
+// The signed-in layout starts the sender, which needs the Supabase client.
+jest.mock('@/lib/mark-sender', () => ({ startMarkSender: () => () => {} }));
+
 // The splash overlay animates the native splash away; it is not part of this test.
 jest.mock('@/components/animated-icon', () => ({
   ...jest.requireActual('@/components/animated-icon'),

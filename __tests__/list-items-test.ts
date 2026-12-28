@@ -1,4 +1,10 @@
-import { addListItem, fetchListItems, removeListItem, setItemQuantity } from '@/lib/list-items';
+import {
+  addListItem,
+  fetchListItems,
+  removeListItem,
+  sendItemMark,
+  setItemQuantity,
+} from '@/lib/list-items';
 
 type Response = { data: unknown; error: unknown; status: number };
 
@@ -10,7 +16,16 @@ function fakeQuery(settled: Promise<Response>) {
     then: (resolve: (value: Response) => unknown, reject: (reason: unknown) => unknown) =>
       settled.then(resolve, reject),
   };
-  for (const method of ['select', 'update', 'delete', 'eq', 'order', 'single', 'retry']) {
+  for (const method of [
+    'select',
+    'update',
+    'delete',
+    'eq',
+    'order',
+    'single',
+    'retry',
+    'abortSignal',
+  ]) {
     builder[method] = (...args: unknown[]) => {
       calls.push({ method, args });
       return builder;
@@ -173,4 +188,28 @@ describe('removeListItem', () => {
     expect(argsOf('eq')).toEqual([['id', 'item-1']]);
     expect(result).toEqual({ ok: true, data: undefined });
   });
+});
+
+describe('sendItemMark', () => {
+  test.each(['bought', 'unavailable', null] as const)(
+    'sends %s with its time and a signal that cancels it',
+    async (mark) => {
+      respond({ data: true, error: null, status: 200 });
+
+      const result = await sendItemMark({
+        itemId: 'item-1',
+        listId: 'list-1',
+        mark,
+        markedAt: '2026-12-28T12:00:00.000Z',
+      });
+
+      expect(mockRpc).toHaveBeenCalledWith('set_item_mark', {
+        p_item_id: 'item-1',
+        p_mark: mark,
+        p_marked_at: '2026-12-28T12:00:00.000Z',
+      });
+      expect(argsOf('abortSignal')).toEqual([[expect.any(AbortSignal)]]);
+      expect(result).toEqual({ ok: true, data: true });
+    }
+  );
 });

@@ -28,9 +28,13 @@ const UNIQUE_VIOLATION = '23505';
 /** Postgres `foreign_key_violation`. */
 const FOREIGN_KEY_VIOLATION = '23503';
 
-type Query<T> = () => PromiseLike<PostgrestSingleResponse<T>>;
+/**
+ * Makes one request. `signal` is aborted at the deadline; a write that must not land after it was
+ * reported as offline passes the signal on.
+ */
+export type Query<T> = (signal: AbortSignal) => PromiseLike<PostgrestSingleResponse<T>>;
 
-function timeout(ms: number): { promise: Promise<'timeout'>; cancel(): void } {
+export function timeout(ms: number): { promise: Promise<'timeout'>; cancel(): void } {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const promise = new Promise<'timeout'>((resolve) => {
     timer = setTimeout(() => resolve('timeout'), ms);
@@ -46,9 +50,14 @@ async function execute<T, U, Extra extends ExpectedRefusal>(
   expected: { code: string; reason: Extra } | null
 ): Promise<RequestResult<U, Extra>> {
   const limit = timeout(LOAD_TIMEOUT_MS);
+  const controller = new AbortController();
   try {
-    const response = await Promise.race([query(), limit.promise]);
-    if (response === 'timeout' || response.status === 0) {
+    const response = await Promise.race([query(controller.signal), limit.promise]);
+    if (response === 'timeout') {
+      controller.abort();
+      return OFFLINE;
+    }
+    if (response.status === 0) {
       return OFFLINE;
     }
     if (response.error) {

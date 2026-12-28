@@ -203,5 +203,42 @@ describe('run', () => {
       expect(await pending).toEqual({ ok: false, reason: 'offline' });
       expect(warn).not.toHaveBeenCalled();
     });
+
+    test('aborts the request at the deadline, not before', async () => {
+      let signal: AbortSignal | undefined;
+      const pending = run(
+        'tag',
+        'save',
+        (requestSignal) => {
+          signal = requestSignal;
+          return new Promise<Response>(() => {});
+        },
+        () => null
+      );
+
+      await jest.advanceTimersByTimeAsync(LOAD_TIMEOUT_MS - 1);
+      expect(signal?.aborted).toBe(false);
+
+      await jest.advanceTimersByTimeAsync(1);
+      await pending;
+      expect(signal?.aborted).toBe(true);
+    });
+
+    test('an answered request is not aborted later', async () => {
+      let signal: AbortSignal | undefined;
+      await run(
+        'tag',
+        'save',
+        (requestSignal) => {
+          signal = requestSignal;
+          return answer({ data: null, error: null, status: 200 })();
+        },
+        () => null
+      );
+
+      await jest.advanceTimersByTimeAsync(LOAD_TIMEOUT_MS);
+
+      expect(signal?.aborted).toBe(false);
+    });
   });
 });

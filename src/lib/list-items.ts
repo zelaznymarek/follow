@@ -1,8 +1,7 @@
-import type { PostgrestSingleResponse } from '@supabase/supabase-js';
-
 import type { Tables } from '@/lib/database.types';
-import { type RequestResult, run, runUnique } from '@/lib/request';
+import { type Query, type RequestResult, run, runUnique } from '@/lib/request';
 import { getSupabase } from '@/lib/supabase';
+import type { WaitingMark } from '@/lib/waiting-marks';
 
 /** Longest quantity; matches the database check on `list_items.quantity`. */
 export const QUANTITY_MAX_LENGTH = 20;
@@ -34,7 +33,7 @@ function toListItem(row: ListItemRow): ListItem {
 
 function runItems<T, U>(
   action: string,
-  query: () => PromiseLike<PostgrestSingleResponse<T>>,
+  query: Query<T>,
   map: (data: T) => U
 ): Promise<RequestResult<U>> {
   return run('list-items', action, query, map);
@@ -107,5 +106,30 @@ export function removeListItem(id: string): Promise<RequestResult<void>> {
     'removeListItem',
     () => getSupabase().from('list_items').delete().eq('id', id),
     () => undefined
+  );
+}
+
+/**
+ * Sends one waiting mark. `true` means the item now holds this mark or a later one, `false` that the
+ * item does not exist for the signed-in user. The request is cancelled at the deadline; one
+ * that reached the server anyway is harmless, because the database ignores a mark older than its own.
+ */
+export function sendItemMark({
+  itemId,
+  mark,
+  markedAt,
+}: WaitingMark): Promise<RequestResult<boolean>> {
+  return runItems(
+    'sendItemMark',
+    (signal) =>
+      getSupabase()
+        .rpc('set_item_mark', {
+          p_item_id: itemId,
+          // Null clears the mark. The generated type leaves null out, as it does for every argument.
+          p_mark: mark as string,
+          p_marked_at: markedAt,
+        })
+        .abortSignal(signal),
+    (exists) => exists
   );
 }

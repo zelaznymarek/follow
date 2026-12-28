@@ -8,8 +8,10 @@ import { act, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
 import { useSession } from '@/hooks/use-session';
+import { readWaitingMarks, setWaitingMark } from '@/lib/waiting-marks';
 import {
   AUTH_MESSAGES,
+  SEND_BEFORE_SIGN_OUT_MS,
   type SessionContextValue,
   SessionProvider,
   SIGN_OUT_TIMEOUT_MS,
@@ -26,9 +28,14 @@ const mockAuth = {
   signOut: jest.fn(),
 };
 
+const mockSetItemMark = jest.fn();
+
 jest.mock('@/lib/supabase', () => ({
   SUPABASE_STORAGE_KEY: 'follow-auth',
-  getSupabase: () => ({ auth: mockAuth }),
+  getSupabase: () => ({
+    auth: mockAuth,
+    rpc: () => ({ abortSignal: () => mockSetItemMark() }),
+  }),
 }));
 
 const storage = new Map<string, string>();
@@ -72,6 +79,8 @@ beforeAll(() => {
     configurable: true,
     value: {
       getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => void storage.set(key, value),
+      removeItem: (key: string) => void storage.delete(key),
     },
   });
 });
@@ -96,6 +105,7 @@ describe('<SessionProvider /> start-up', () => {
     await renderProvider();
 
     await expectSession('signed-in|a@b.co');
+    expect(session.userId).toBe('user-1');
   });
 
   test('no session signs the user out', async () => {
@@ -114,6 +124,21 @@ describe('<SessionProvider /> start-up', () => {
     await renderProvider();
 
     await expectSession('signed-in|offline@b.co');
+    expect(session.userId).toBe('user-1');
+  });
+
+  test('a stored session without a user id still signs the user in', async () => {
+    const stored = { ...fakeSession('offline@b.co'), user: { email: 'offline@b.co' } };
+    storage.set('follow-auth', JSON.stringify(stored));
+    mockAuth.getSession.mockResolvedValue({
+      data: { session: null },
+      error: new AuthRetryableFetchError('Failed to fetch', 0),
+    });
+
+    await renderProvider();
+
+    await expectSession('signed-in|offline@b.co');
+    expect(session.userId).toBeNull();
   });
 
   test('a retryable error with nothing stored signs the user out', async () => {
@@ -179,9 +204,13 @@ describe('<SessionProvider /> auth events', () => {
     await renderProvider();
     await expectSession('signed-in|a@b.co');
 
+    setWaitingMark('user-1', { itemId: 'item-1', listId: 'list-1', mark: 'bought' });
+
     await act(async () => emitAuthEvent('SIGNED_OUT', null));
 
     await expectSession('signed-out|none');
+    expect(session.userId).toBeNull();
+    expect(readWaitingMarks('user-1')).toHaveLength(1);
   });
 
   test('an auth event that arrives before start-up resolves wins over the start-up result', async () => {
@@ -272,7 +301,56 @@ describe('<SessionProvider /> actions', () => {
     await act(() => session.signOut());
 
     expect(mockAuth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(mockSetItemMark).not.toHaveBeenCalled();
     await expectSession('signed-out|none');
+  });
+
+  describe('signOut with a waiting mark', () => {
+    beforeEach(async () => {
+      mockAuth.getSession.mockResolvedValue({
+        data: { session: fakeSession('a@b.co') },
+        error: null,
+      });
+      mockAuth.signOut.mockResolvedValue({ error: null });
+      await renderProvider();
+      await expectSession('signed-in|a@b.co');
+      setWaitingMark('user-1', { itemId: 'item-1', listId: 'list-1', mark: 'bought' });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    test('sends it before the session is cleared', async () => {
+      mockSetItemMark.mockImplementation(async () => {
+        expect(mockAuth.signOut).not.toHaveBeenCalled();
+        return { data: true, error: null, status: 200 };
+      });
+
+      await act(() => session.signOut());
+
+      expect(mockSetItemMark).toHaveBeenCalledTimes(1);
+      expect(mockAuth.signOut).toHaveBeenCalledTimes(1);
+      expect(readWaitingMarks('user-1')).toEqual([]);
+      await expectSession('signed-out|none');
+    });
+
+    test('goes on after 2 s without an answer and keeps the mark', async () => {
+      mockSetItemMark.mockReturnValue(new Promise(() => {}));
+      jest.useFakeTimers();
+
+      await act(async () => {
+        const pending = session.signOut();
+        await jest.advanceTimersByTimeAsync(SEND_BEFORE_SIGN_OUT_MS - 1);
+        expect(mockAuth.signOut).not.toHaveBeenCalled();
+        await jest.advanceTimersByTimeAsync(1);
+        await pending;
+      });
+
+      expect(mockAuth.signOut).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('signed-out|none')).toBeOnTheScreen();
+      expect(readWaitingMarks('user-1')).toHaveLength(1);
+    });
   });
 
   describe('when auth-js is slow to clear the session (offline refresh retries)', () => {
