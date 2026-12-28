@@ -421,25 +421,25 @@ None. No migration is added or changed. Breaks are applied inside the test trans
 
 #### Automated
 
-- [x] 1.1 `npx supabase test db` (local stack, run outside the sandbox with permission) passes and reports `access_catalog_test.sql`
-- [x] 1.2 Deliberate breaks (anon grant, unrevoked function, definer `move_zone`, RLS disabled) each make `access_catalog_test.sql` fail; suite passes after removal
-- [x] 1.3 `git diff --exit-code supabase/migrations package.json src` shows no change
+- [x] 1.1 `npx supabase test db` (local stack, run outside the sandbox with permission) passes and reports `access_catalog_test.sql` — c82ce12
+- [x] 1.2 Deliberate breaks (anon grant, unrevoked function, definer `move_zone`, RLS disabled) each make `access_catalog_test.sql` fail; suite passes after removal — c82ce12
+- [x] 1.3 `git diff --exit-code supabase/migrations package.json src` shows no change — c82ce12
 
 #### Manual
 
-- [x] 1.4 Each expected privilege set matches the grants re-derived by hand from the five migration files
+- [x] 1.4 Each expected privilege set matches the grants re-derived by hand from the five migration files — c82ce12
 
 ### Phase 2: Owner access and anon refusal (Risk #3)
 
 #### Automated
 
-- [ ] 2.1 `npx supabase test db` passes and reports every owner and `anon` assertion by its description
-- [ ] 2.2 Deliberate breaks (store select policy `using (false)`, zones select revoked, anon select on lists) each make `access_owner_test.sql` fail; suite passes after removal
-- [ ] 2.3 `git diff --exit-code supabase/migrations package.json src` shows no change
+- [x] 2.1 `npx supabase test db` passes and reports every owner and `anon` assertion by its description
+- [x] 2.2 Deliberate breaks (store select policy `using (false)`, zones select revoked, anon select on lists) each make `access_owner_test.sql` fail; suite passes after removal
+- [x] 2.3 `git diff --exit-code supabase/migrations package.json src` shows no change
 
 #### Manual
 
-- [ ] 2.4 Every row of research finding 1 (calls 1–12) has an assertion with a matching expected value
+- [x] 2.4 Every row of research finding 1 (calls 1–12) has an assertion with a matching expected value
 
 ### Phase 3: Stranger isolation (Risk #4)
 
