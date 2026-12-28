@@ -184,7 +184,7 @@ Database tests run with pgTAP against the local Supabase stack only. Examples:
 **Access contract: every migration that adds a table or a callable function ships with this.**
 Three files pin it (Risks #3, #4):
 
-- `supabase/tests/access_catalog_test.sql` — exact privileges per role (`table_privs_are`, `column_privs_are`, `function_privs_are`) on each table, its ownership columns and each callable function, plus a schema-wide guard. The guard fails when a table in `public` has RLS off, when `anon` or `PUBLIC` holds any privilege on a relation in `public` (column grants included), when `anon` can execute a function in `public` other than `ping()`, or when a function in `public` is `security definer`.
+- `supabase/tests/access_catalog_test.sql` — exact privileges per role (`table_privs_are`, `column_privs_are`, `function_privs_are`) on each table, its ownership columns and each callable function, plus a schema-wide guard. The guard fails when a table in `public` has RLS off, when a view or materialized view in `public` that `authenticated` can read is not `security_invoker` (it would bypass RLS), when `anon` or `PUBLIC` holds any privilege on a relation in `public` (column grants included), when `anon` can execute a function in `public` other than `ping()`, or when a function in `public` is `security definer`.
   - Exemptions are explicit and commented: `ping()` (keep-alive, not asserted) and extension-owned functions. The definer allow-list is empty; a definer function goes on it only together with a stranger scenario proving it checks ownership itself.
   - Write expected privileges by hand from the migration, never from catalog output.
 - `supabase/tests/access_owner_test.sql` — one owner runs the SQL behind each app call in `src/lib/` and asserts the rows it returns (`results_eq` over `insert/update/delete … returning`; pgTAP accepts DML with `returning`). Then `anon` is refused on every table and function, and the owner's data is read back intact.
@@ -199,7 +199,7 @@ For a new table or function (products arrive with S-04):
 Rules:
 
 - Assert returned rows, never "no error": an RLS denial returns an empty result, not an error. A dropped grant errors; a broken policy returns nothing.
-- Refusals assert any error: `throws_ok(<sql>, null::char(5), null, '<description>')`. The two-argument form treats the text as the expected error, not the description. Which layer refuses is pinned by the catalog file, not by error codes.
+- Refusals assert any error: `throws_ok(<sql>, null::char(5), null, '<description>')`. The two-argument form treats the text as the expected error, not the description. The catalog file pins grants, column grants and definer status, not policies: a policy is proven only by behaviour, so aim each refusal at a target where only that policy can refuse (no unique key, foreign key or trigger that would refuse anyway), and prove it by opening the policy.
 - An empty result is not proof of denial. After each group of refused writes, read the victim's data back: as the victim for reads, renames and deletes; through `tests.authenticate_as_service_role()` for attach attempts, because a row the stranger put in the victim's store is invisible to the victim.
 - Check intact state after each attempt when two attempts can cancel out (`move_zone` up then down restores the route).
 - Give the victim's rows literal UUIDs: under RLS the stranger cannot look them up.
@@ -221,10 +221,12 @@ Rules:
 
 **§3 Phase 2 — Database access contract** (`context/changes/testing-db-access/`)
 
-- Refusals assert "any error" (decided in planning). A refusal that falls back to a weaker layer stays green, e.g. if the `zones_set_position` store check went away, the composite foreign key would still refuse. The catalog file names grant and definer drift; trigger-body changes are not pinned.
+- Refusals assert "any error" (decided in planning). A refusal that falls back to a weaker layer stays green, e.g. if the `zones_set_position` store check went away, the composite foreign key would still refuse. The catalog file names grant and definer drift; policies and trigger bodies are not pinned. The review moved three stranger refusals that a unique key or foreign key also blocked onto targets only the policy can refuse (`reviews/impl-review.md` F1).
 - `ping()` is not asserted. A dropped `anon` grant on it shows up as a failed keep-alive run, not here.
 - Products have no table yet. The schema guard covers their RLS, `anon` exposure and definer status as soon as S-04 adds them; S-04 owns their owner and stranger scenarios (§6.3 steps 1–3).
-- pgTAP cannot prove: PostgREST's HTTP status mapping (`42501` → 401, `PT404` → 404), `.single()` on zero rows, or the `stores → zones` embedding in `fetchStore`. Hosted parity is not tested: the hosted project began with Supabase's old default privileges. The SQL-editor grants query in `context/archive/2026-11-21-store-and-zones/plan.md` is the manual check.
+- pgTAP cannot prove: PostgREST's HTTP status mapping (`42501` → 401, `PT404` → 404), `.single()` on zero rows, or the `stores → zones` embedding in `fetchStore`. Hosted parity is not tested: the hosted project began with Supabase's old default privileges. Manual check in the hosted SQL editor (the archived query in `context/archive/2026-11-21-store-and-zones/plan.md` predates the column grants; don't use its expected values):
+  - `select table_name, grantee, privilege_type from information_schema.role_table_grants where table_schema = 'public' and table_name in ('shopping_lists', 'stores', 'zones') and grantee in ('anon', 'authenticated') order by 1, 2, 3;` — expected, `authenticated` only: shopping_lists DELETE, INSERT, SELECT, UPDATE; stores INSERT, SELECT; zones DELETE, INSERT, SELECT. No `anon` rows.
+  - `select table_name, column_name from information_schema.column_privileges where table_schema = 'public' and table_name in ('stores', 'zones') and grantee = 'authenticated' and privilege_type = 'UPDATE' order by 1, 2;` — expected: stores name; zones name, position.
 - Known gaps: `table_privs_are` does not check PostgreSQL 17's `MAINTAIN` privilege for `authenticated` (the schema guard does cover it for `anon` and `PUBLIC`); foreign tables are outside the guard. `shopping_lists` still grants table-wide UPDATE to `authenticated` (known follow-up for the next lists migration); the catalog file pins it as is.
 
 ## 7. What We Deliberately Don't Test

@@ -2,15 +2,16 @@
 -- authenticated may do on today's tables, ownership columns and non-ping functions, so a dropped grant
 -- (#3) or a leaked grant (#4) fails here and the failure names the object and the role. A schema-wide
 -- guard then covers objects nobody listed yet (products arrive with S-04): every table in public has
--- RLS on, anon and PUBLIC hold nothing on any relation in public, anon can execute no function in
--- public except ping, and no function in public runs security definer.
+-- RLS on, no view readable by authenticated bypasses RLS, anon and PUBLIC hold nothing on any
+-- relation in public, anon can execute no function in public except ping, and no function in public
+-- runs security definer.
 -- Runs as postgres throughout and creates no users. Expected sets are written by hand from the five
 -- migrations, never copied from catalog output.
 -- Exemptions: ping (anon execute, used by the keep-alive) and extension-owned functions. The security
 -- definer allow-list is empty. Any new exemption is added explicitly, with its reason in a comment,
 -- and a definer function also needs its own stranger scenario.
 begin;
-select plan(24);
+select plan(25);
 
 -- 1. Table privileges -------------------------------------------------------------------------
 -- table_privs_are sees table-level grants only: UPDATE on stores and zones is column-level (section 2).
@@ -118,6 +119,26 @@ select is_empty(
        and c.relkind in ('r', 'p')
        and not c.relrowsecurity$$,
   'schema guard: every table in public has row level security enabled'
+);
+
+-- Views run with their owner's rights unless security_invoker is set, and materialized views are filled
+-- by their owner, so either one readable by authenticated bypasses RLS on the tables it reads.
+select is_empty(
+  $$select c.relname::text
+      from pg_catalog.pg_class c
+      join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public'
+       and c.relkind in ('v', 'm')
+       and has_any_column_privilege('authenticated', c.oid, 'SELECT')
+       and not (
+         c.relkind = 'v'
+         and exists (
+           select 1
+             from unnest(c.reloptions) o
+            where o ~* '^security_invoker=(true|on|yes|1)$'
+         )
+       )$$,
+  'schema guard: no view in public readable by authenticated bypasses RLS'
 );
 
 -- A null relacl means the default ACL (owner only), so it is expanded with acldefault. Grantee 0 is

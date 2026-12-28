@@ -4,12 +4,16 @@
 -- delete returns nothing, which looks exactly like a missing row, so every group ends with a check
 -- that the shopper's data is intact. Attach attempts are checked through service_role: a row the
 -- stranger managed to put in the shopper's store would be invisible to the shopper.
--- Refusals assert "any error"; which layer refuses is pinned by access_catalog_test.sql.
+-- Refusals assert "any error". access_catalog_test.sql pins grants and definer status but not policies,
+-- so each attempt targets a row where only the policy under test can refuse it.
 begin;
-select plan(32);
+select plan(33);
 
 select tests.create_supabase_user('shopper');
 select tests.create_supabase_user('stranger');
+-- An account with no store: planting a store for it can only be refused by the stores insert policy
+-- (for the shopper, unique (user_id) would refuse it anyway).
+select tests.create_supabase_user('storeless');
 
 -- Setup ----------------------------------------------------------------------------------------------
 
@@ -24,6 +28,9 @@ insert into public.zones (id, store_id, name) values
 insert into public.shopping_lists (id, name) values ('a0000000-0000-4000-8000-000000000021', 'Weekly');
 
 select tests.authenticate_as('stranger');
+-- Created before the stranger's store, so its store_id stays null and the composite foreign key does
+-- not apply: handing it to the shopper can only be refused by the lists update policy.
+insert into public.shopping_lists (id, name) values ('b0000000-0000-4000-8000-000000000022', 'Loose');
 insert into public.stores (id, name) values ('b0000000-0000-4000-8000-000000000001', 'Other shop');
 insert into public.zones (id, store_id, name) values
   ('b0000000-0000-4000-8000-000000000011', 'b0000000-0000-4000-8000-000000000001', 'Frozen');
@@ -44,9 +51,9 @@ select is_empty(
   'stranger group 1: shopper zone by id is not visible'
 );
 select results_eq(
-  $$select name from public.shopping_lists$$,
-  array['Mine']::text[],
-  'stranger group 1: all lists read back as only Mine'
+  $$select name from public.shopping_lists order by name$$,
+  array['Loose', 'Mine']::text[],
+  'stranger group 1: all lists read back as only Loose, Mine'
 );
 select results_eq(
   $$select name from public.stores$$,
@@ -118,15 +125,17 @@ select throws_ok(
   'stranger group 3: creating a list owned by shopper is refused'
 );
 select throws_ok(
-  $$insert into public.stores (name, user_id) values ('Planted shop', tests.get_supabase_uid('shopper'))$$,
+  $$insert into public.stores (name, user_id) values ('Planted shop', tests.get_supabase_uid('storeless'))$$,
   null::char(5), null,
-  'stranger group 3: creating a store owned by shopper is refused'
+  'stranger group 3: creating a store owned by storeless is refused'
 );
+-- In the stranger's own store, so the zones insert policy refuses first. The composite foreign key
+-- (store_id, user_id) backs it: a zone's owner always matches its store's owner.
 select throws_ok(
   $$insert into public.zones (store_id, name, user_id)
-    values ('a0000000-0000-4000-8000-000000000001', 'Planted', tests.get_supabase_uid('shopper'))$$,
+    values ('b0000000-0000-4000-8000-000000000001', 'Planted', tests.get_supabase_uid('shopper'))$$,
   null::char(5), null,
-  'stranger group 3: creating a zone owned by shopper in shopper store is refused'
+  'stranger group 3: creating a zone owned by shopper in own store is refused'
 );
 select throws_ok(
   $$insert into public.zones (store_id, name) values ('a0000000-0000-4000-8000-000000000001', 'Planted')$$,
@@ -147,9 +156,9 @@ select throws_ok(
 );
 select throws_ok(
   $$update public.shopping_lists set user_id = tests.get_supabase_uid('shopper')
-     where id = 'b0000000-0000-4000-8000-000000000021'$$,
+     where id = 'b0000000-0000-4000-8000-000000000022'$$,
   null::char(5), null,
-  'stranger group 3: handing own list to shopper is refused'
+  'stranger group 3: handing own storeless list Loose to shopper is refused'
 );
 select throws_ok(
   $$update public.zones set store_id = 'a0000000-0000-4000-8000-000000000001'
@@ -171,6 +180,11 @@ select is(
   (select count(*) from public.stores where user_id = tests.get_supabase_uid('shopper')),
   1::bigint,
   'stranger group 3: shopper still owns exactly one store'
+);
+select is(
+  (select count(*) from public.stores where user_id = tests.get_supabase_uid('storeless')),
+  0::bigint,
+  'stranger group 3: storeless still owns no store'
 );
 select results_eq(
   $$select name from public.zones
