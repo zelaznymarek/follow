@@ -86,7 +86,7 @@ provider; no database tests, no device e2e, no CI test run.
 | unit + integration | Jest + jest-expo | 30.5.2 / 58.0.14 | Existing; keep the CLAUDE.md config workarounds. |
 | component / screen | React Native Testing Library | 14.1.0 | `render` is async. |
 | network edge mocking | Jest mocks at the fetch / Supabase client boundary | n/a | Never mock the module under test. |
-| database (RLS, grants, functions) | pgTAP via `supabase test db` (Supabase CLI) | 3.2.0 | none yet — bootstrapped in Phase 1; Docker confirmed running 2026-12-28, `supabase start` not yet verified. |
+| database (RLS, grants, functions) | pgTAP via `supabase test db` (Supabase CLI) | 3.2.0 | Existing — `supabase/tests/`; helpers pinned to basejump 0.0.6, vendored (no network); local stack only (§6.3); checked: 2026-12-28. |
 | e2e on device | none — manual smoke on the Pixel 5 | n/a | Device automation not justified at this scale (cost × signal). |
 | (optional) AI-native | Claude Code post-edit hook running related Jest tests — checked: 2026-11-22 | n/a | When NOT to use: as a substitute for the CI gate, or for database tests that need the local stack running. |
 
@@ -119,15 +119,66 @@ the relevant rollout phase ships; before that, the sub-section reads
 
 ### 6.1 Adding a test for route-order logic
 
-- TBD — see §3 Phase 1 for the route edge-edit pattern (first up, last down, delete middle, append) with an oracle independent of production code.
+Route order lives in Postgres (`zones_set_position` trigger, `public.move_zone`), so test it there,
+not in Jest. Copy `supabase/tests/zones_route_order_test.sql`. Runner and file rules: §6.3.
+
+- Add scenarios to `zones_route_order_test.sql`, or start `supabase/tests/<topic>_test.sql`. Update `select plan(n)` to the new assertion count.
+- One user per scenario: `tests.create_supabase_user('<scenario>')` at the top of the file, then `tests.authenticate_as('<scenario>')` where the scenario starts. Each user owns one store, so `(select id from public.stores)` is that user's store.
+- Edit zones the way the app does: a plain `insert into public.zones (store_id, name)`, `public.move_zone(<zone id>, 'up' | 'down')`, a plain `delete`.
+- Assert two things per scenario:
+  - `results_eq($$select name from public.zones where store_id = … order by position$$, array[…]::text[], '<scenario>: route reads …')`, with the names written by hand from the scenario;
+  - `count(distinct position)` equals `count(*)` for the store (positions are unique).
+- Never assert position values or `1..n`: a delete leaves a gap by design.
+- Cover edge, gap and append cases, not only a middle swap: first up and last down are no-ops, delete then move across the gap, delete then append, append to an empty store, a client-supplied position is ignored.
+- Error cases: `throws_ok(<sql>, '22023' | 'PT404', null, '<description>')`, then check the route is unchanged.
+- Don't: compute the expected order with SQL or code that mirrors production; assert "no error" instead of the route.
+- Prove the test can fail, in the local database only: put a broken `create or replace function public.move_zone(...)` (or `public.zones_set_position()`) right after `select plan(n);`, run `npx supabase test db`, check the targeted scenario goes red, then `git checkout -- <file>`. The final `rollback` restores the real function. Never commit the break. Shipped checks: a neighbour at exactly `position ± 1` fails only the gap-move scenario; append with `count(*) + 1` fails the gap-append insert with a duplicate position.
 
 ### 6.2 Adding a screen test that crosses navigation
 
-- TBD — see §3 Phase 1 for the stale-view-after-edit pattern (edit on one screen, return to another, assert fresh data).
+Freshness is a client concern: `useStore` reloads when its screen gains focus. Copy
+`__tests__/store-refocus-test.tsx` (push → back) or `__tests__/store-tab-refocus-test.tsx` (tab switch).
+
+- File: `__tests__/<view>-refocus-test.tsx`.
+- Render the real screens and the real `useStore`. Mock only `@/lib/store`, with every export the screens import.
+  - Push → back: `renderRouter({ 'store/_layout': …, 'store/index': …, 'store/name': …, 'store/zones/[id]': … }, { initialUrl: '/store' })` with the real screen modules.
+  - Tab switch: `renderRouter('./src/app', { initialUrl: '/store' })` plus the root-layout mocks: signed-in `useSession`, pass-through `SessionProvider`, `@/lib/shopping-lists`, `AnimatedSplashOverlay`.
+- Change what `fetchStore` resolves to (the server state after the edit) before navigating back. The expected route is what the mock now answers, not an order computed in the test.
+- Assert with a `waitFor`-based `expectRoute([...])`: the old route stays on screen while the focus reload runs. Also assert `fetchStore` calls; in tab tests count relative to the calls before leaving (`callsBefore + 1`).
+- Tab switch under Jest: NativeTabs renders no tab bar. Switch with `await act(() => router.navigate('/'))` and `router.navigate('/store')` from `expo-router`. `testRouter.navigate` fails its own pathname check because NativeTabs appends `__internal_expo_router_no_animation`.
+- In tab tests, guard against a fresh mount: before leaving, open Add zone and type into New zone; after coming back, assert the text is still there. A remount also loads fresh data, so the freshness check would pass for the wrong reason.
+- The tab-switch test is automated (this change's Phase 4 found it feasible under Jest); the manual fallback was not needed.
+- Don't: mount the screen fresh with new data; stub the screen you return to; mock `useStore`; write an app-resume test (see Known gap).
+- Prove the test can fail: replace `useFocusEffect(useCallback(() => { load(); }, [load]))` in `src/hooks/use-store.ts` with a mount-only `useEffect`. Every refocus test must go red on the stale route. Revert.
+- **Known gap (separate change):** app resume, and edits made on another device while the Store tab stays focused, do not reload the route. `useStore` reloads on focus only (`src/hooks/use-store.ts`), and the only `AppState` listener in `src/` toggles token refresh (`src/lib/supabase.ts`). The old route stays until the user switches tab and back, or restarts. This is missing behaviour, not a regression: a test would fail against current code. Fix and test it in its own change. Evidence: `context/changes/testing-route-order-integrity/research.md`, finding 6.
 
 ### 6.3 Adding a database test for a new table or function
 
-- TBD — see §3 Phase 2 for the owner-access and stranger-isolation pattern every migration ships with.
+Database tests run with pgTAP against the local Supabase stack only. Examples:
+`supabase/tests/001_test_helpers_test.sql`, `supabase/tests/zones_route_order_test.sql`.
+
+- Needs Docker Desktop running. The Supabase CLI cannot run inside the agent sandbox (it writes `~/.supabase/` and needs the Docker socket): an agent asks the user before running any `supabase` command outside it.
+- Start the stack: `npx supabase start`. The first run pulls the images and applies every migration in `supabase/migrations/`.
+- Run: `npx supabase test db`. It targets the local stack by default (CLI 3.2.0, checked in Phase 1); no flag needed. The first run pulls the `pg_prove` image; later runs take about a second.
+- Never pass `--remote` or `--linked`: tests create users and replace functions.
+- Helpers: `supabase/tests/000-setup-tests-hooks.sql` is a vendored copy of basejump-supabase_test_helpers 0.0.6 (MIT; source, fetch date and sha256 in its header). No network at test time. To upgrade, replace the vendored block and update the header.
+  - `tests.create_supabase_user('<id>')` creates a user; call it before switching role.
+  - `tests.authenticate_as('<id>')` switches to role `authenticated` with `auth.uid()` = that user (proven by `001_test_helpers_test.sql`). Edits made this way go through RLS, column grants and `security invoker` functions, as app requests do.
+  - `tests.clear_authentication()` switches to `anon`.
+- Files run in name order. `000-` runs first, outside a transaction, and persists the helpers (schemas `tests`, `test_overrides`) in the local database: keep it idempotent and add no tests to it.
+- Every other file is `<topic>_test.sql` and has this shape:
+
+  ```sql
+  begin;
+  select plan(<n>);
+  select tests.create_supabase_user('<id>');
+  select tests.authenticate_as('<id>');
+  -- edits and assertions
+  select * from finish();
+  rollback;
+  ```
+
+- §3 Phase 2 adds the owner-access and stranger-isolation pattern every migration ships with. CI wiring is §3 Phase 5.
 
 ### 6.4 Adding a test for list completeness
 

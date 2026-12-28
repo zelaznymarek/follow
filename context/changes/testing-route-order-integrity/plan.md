@@ -486,23 +486,23 @@ None. No schema change. The `tests` schema exists only in the local database (dr
 
 #### Automated
 
-- [x] 4.1 Feasibility outcome (Store screen kept mounted and focus effect re-run under Jest: yes/no) is noted in the Phase 4 block
-- [x] 4.2 If feasible: `npx jest store-tab-refocus` passes, and fails under the focus-effect deliberate break (reverted)
-- [x] 4.3 `npm test` passes
+- [x] 4.1 Feasibility outcome (Store screen kept mounted and focus effect re-run under Jest: yes/no) is noted in the Phase 4 block — e2230cc
+- [x] 4.2 If feasible: `npx jest store-tab-refocus` passes, and fails under the focus-effect deliberate break (reverted) — e2230cc
+- [x] 4.3 `npm test` passes — e2230cc
 
 #### Manual
 
-- [x] 4.4 If not feasible: the two-device tab-switch check on the Pixel 5 and emulator is run and recorded in test-plan §6.2
+- [x] 4.4 If not feasible: the two-device tab-switch check on the Pixel 5 and emulator is run and recorded in test-plan §6.2 — e2230cc
 
 ### Phase 5: Test plan update
 
 #### Automated
 
-- [ ] 5.1 `/verify` passes (Biome format and lint, `tsc --noEmit`, Jest)
-- [ ] 5.2 `grep -n 'TBD — see §3 Phase 1' context/foundation/test-plan.md` returns nothing
-- [ ] 5.3 `npx supabase test db` passes one final run
+- [x] 5.1 `/verify` passes (Biome format and lint, `tsc --noEmit`, Jest)
+- [x] 5.2 `grep -n 'TBD — see §3 Phase 1' context/foundation/test-plan.md` returns nothing
+- [x] 5.3 `npx supabase test db` passes one final run
 
 #### Manual
 
-- [ ] 5.4 §6.1–6.3 read alone are enough to add a new route-order database test and a new re-focus screen test
-- [ ] 5.5 The app-resume gap is recorded in §6.2 with its evidence (research finding 6)
+- [x] 5.4 §6.1–6.3 read alone are enough to add a new route-order database test and a new re-focus screen test
+- [x] 5.5 The app-resume gap is recorded in §6.2 with its evidence (research finding 6)
