@@ -445,21 +445,21 @@ None. No migration is added or changed. Breaks are applied inside the test trans
 
 #### Automated
 
-- [x] 3.1 `npx supabase test db` passes and reports every group's refusal and intact assertions
-- [x] 3.2 Deliberate breaks (zones select `using (true)`, lists delete `using (true)`, definer `move_zone`) fail Groups 1, 2 and 4; suite passes after removal
-- [x] 3.3 `git diff --exit-code supabase/migrations package.json src` shows no change
+- [x] 3.1 `npx supabase test db` passes and reports every group's refusal and intact assertions — 864fe21
+- [x] 3.2 Deliberate breaks (zones select `using (true)`, lists delete `using (true)`, definer `move_zone`) fail Groups 1, 2 and 4; suite passes after removal — 864fe21
+- [x] 3.3 `git diff --exit-code supabase/migrations package.json src` shows no change — 864fe21
 
 #### Manual
 
-- [x] 3.4 Every non-`n/a` path in research finding 3 has a scenario, and every group ends with an intact check that would see a row B attached to A's store
+- [x] 3.4 Every non-`n/a` path in research finding 3 has a scenario, and every group ends with an intact check that would see a row B attached to A's store — 864fe21
 
 ### Phase 4: Cookbook and test-plan notes
 
 #### Automated
 
-- [ ] 4.1 `npx supabase test db` still passes
-- [ ] 4.2 `git diff --stat` for this phase touches only `context/foundation/test-plan.md`
+- [x] 4.1 `npx supabase test db` still passes
+- [x] 4.2 `git diff --stat` for this phase touches only `context/foundation/test-plan.md`
 
 #### Manual
 
-- [ ] 4.3 A reader can add a new table's access scenarios from §6.3 alone
+- [x] 4.3 A reader can add a new table's access scenarios from §6.3 alone

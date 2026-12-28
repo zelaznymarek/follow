@@ -165,6 +165,7 @@ Database tests run with pgTAP against the local Supabase stack only. Examples:
   - `tests.create_supabase_user('<id>')` creates a user; call it before switching role.
   - `tests.authenticate_as('<id>')` switches to role `authenticated` with `auth.uid()` = that user (proven by `001_test_helpers_test.sql`). Edits made this way go through RLS, column grants and `security invoker` functions, as app requests do.
   - `tests.clear_authentication()` switches to `anon`.
+  - `tests.authenticate_as_service_role()` switches to `service_role`, which reads past RLS.
 - Files run in name order. `000-` runs first, outside a transaction, and persists the helpers (schemas `tests`, `test_overrides`) in the local database: keep it idempotent and add no tests to it.
 - Every other file is `<topic>_test.sql` and has this shape:
 
@@ -178,7 +179,33 @@ Database tests run with pgTAP against the local Supabase stack only. Examples:
   rollback;
   ```
 
-- §3 Phase 2 adds the owner-access and stranger-isolation pattern every migration ships with. CI wiring is §3 Phase 5.
+- CI wiring is §3 Phase 5.
+
+**Access contract: every migration that adds a table or a callable function ships with this.**
+Three files pin it (Risks #3, #4):
+
+- `supabase/tests/access_catalog_test.sql` — exact privileges per role (`table_privs_are`, `column_privs_are`, `function_privs_are`) on each table, its ownership columns and each callable function, plus a schema-wide guard. The guard fails when a table in `public` has RLS off, when `anon` or `PUBLIC` holds any privilege on a relation in `public` (column grants included), when `anon` can execute a function in `public` other than `ping()`, or when a function in `public` is `security definer`.
+  - Exemptions are explicit and commented: `ping()` (keep-alive, not asserted) and extension-owned functions. The definer allow-list is empty; a definer function goes on it only together with a stranger scenario proving it checks ownership itself.
+  - Write expected privileges by hand from the migration, never from catalog output.
+- `supabase/tests/access_owner_test.sql` — one owner runs the SQL behind each app call in `src/lib/` and asserts the rows it returns (`results_eq` over `insert/update/delete … returning`; pgTAP accepts DML with `returning`). Then `anon` is refused on every table and function, and the owner's data is read back intact.
+- `supabase/tests/access_stranger_test.sql` — the stranger knows every id of the shopper's rows and tries each path: read, rename, delete, insert with the shopper's `user_id`, attach own rows to the shopper's store, hand own rows to the shopper, `move_zone` on the shopper's zone. Each group ends with an intact check.
+
+For a new table or function (products arrive with S-04):
+
+1. Add its privileges to `access_catalog_test.sql`; the guard already covers RLS, `anon` and definer.
+2. Add the app calls that use it to `access_owner_test.sql`, plus an `anon` refusal.
+3. Add the cross-owner paths to `access_stranger_test.sql`, including every foreign key that could point at another owner's row, and any function that takes an id.
+
+Rules:
+
+- Assert returned rows, never "no error": an RLS denial returns an empty result, not an error. A dropped grant errors; a broken policy returns nothing.
+- Refusals assert any error: `throws_ok(<sql>, null::char(5), null, '<description>')`. The two-argument form treats the text as the expected error, not the description. Which layer refuses is pinned by the catalog file, not by error codes.
+- An empty result is not proof of denial. After each group of refused writes, read the victim's data back: as the victim for reads, renames and deletes; through `tests.authenticate_as_service_role()` for attach attempts, because a row the stranger put in the victim's store is invisible to the victim.
+- Check intact state after each attempt when two attempts can cancel out (`move_zone` up then down restores the route).
+- Give the victim's rows literal UUIDs: under RLS the stranger cannot look them up.
+- `now()` is fixed inside the transaction, so rows created in one file share `created_at`: compare such rows as a set (`set_eq`).
+- Prove the test can fail (local database only), as in §6.1: put the break as postgres right after `select plan(n);`, run, confirm red, `git checkout -- <file>`. Shipped breaks: `grant select on public.stores to anon`, an unrevoked `create function public.leak()`, `alter function public.move_zone(uuid, text) security definer`, `alter table … disable row level security`, a select policy `using (false)` (owner) or `using (true)` (stranger).
+- Postgres applies the select policy to `update … where` and `delete … where` too, so opening only a delete or update policy breaks nothing a stranger can reach. To prove a delete test, open the select and delete policies together.
 
 ### 6.4 Adding a test for list completeness
 
@@ -191,6 +218,14 @@ Database tests run with pgTAP against the local Supabase stack only. Examples:
 ### 6.6 Per-rollout-phase notes
 
 (Appended by each rollout phase after it lands.)
+
+**§3 Phase 2 — Database access contract** (`context/changes/testing-db-access/`)
+
+- Refusals assert "any error" (decided in planning). A refusal that falls back to a weaker layer stays green, e.g. if the `zones_set_position` store check went away, the composite foreign key would still refuse. The catalog file names grant and definer drift; trigger-body changes are not pinned.
+- `ping()` is not asserted. A dropped `anon` grant on it shows up as a failed keep-alive run, not here.
+- Products have no table yet. The schema guard covers their RLS, `anon` exposure and definer status as soon as S-04 adds them; S-04 owns their owner and stranger scenarios (§6.3 steps 1–3).
+- pgTAP cannot prove: PostgREST's HTTP status mapping (`42501` → 401, `PT404` → 404), `.single()` on zero rows, or the `stores → zones` embedding in `fetchStore`. Hosted parity is not tested: the hosted project began with Supabase's old default privileges. The SQL-editor grants query in `context/archive/2026-11-21-store-and-zones/plan.md` is the manual check.
+- Known gaps: `table_privs_are` does not check PostgreSQL 17's `MAINTAIN` privilege for `authenticated` (the schema guard does cover it for `anon` and `PUBLIC`); foreign tables are outside the guard. `shopping_lists` still grants table-wide UPDATE to `authenticated` (known follow-up for the next lists migration); the catalog file pins it as is.
 
 ## 7. What We Deliberately Don't Test
 
