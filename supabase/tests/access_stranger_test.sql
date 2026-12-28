@@ -1,0 +1,242 @@
+-- Risk #4: another account cannot read, change, delete or attach to my lists, store and zones,
+-- directly or through move_zone called with my ids. The stranger knows every id of the shopper's
+-- rows (fixed below) and tries each path from research finding 3. Under RLS a refused read, update or
+-- delete returns nothing, which looks exactly like a missing row, so every group ends with a check
+-- that the shopper's data is intact. Attach attempts are checked through service_role: a row the
+-- stranger managed to put in the shopper's store would be invisible to the shopper.
+-- Refusals assert "any error". access_catalog_test.sql pins grants and definer status but not policies,
+-- so each attempt targets a row where only the policy under test can refuse it.
+begin;
+select plan(33);
+
+select tests.create_supabase_user('shopper');
+select tests.create_supabase_user('stranger');
+-- An account with no store: planting a store for it can only be refused by the stores insert policy
+-- (for the shopper, unique (user_id) would refuse it anyway).
+select tests.create_supabase_user('storeless');
+
+-- Setup ----------------------------------------------------------------------------------------------
+
+select tests.authenticate_as('shopper');
+insert into public.stores (id, name) values ('a0000000-0000-4000-8000-000000000001', 'Corner shop');
+insert into public.zones (id, store_id, name) values
+  ('a0000000-0000-4000-8000-000000000011', 'a0000000-0000-4000-8000-000000000001', 'Dairy');
+insert into public.zones (id, store_id, name) values
+  ('a0000000-0000-4000-8000-000000000012', 'a0000000-0000-4000-8000-000000000001', 'Bakery');
+insert into public.zones (id, store_id, name) values
+  ('a0000000-0000-4000-8000-000000000013', 'a0000000-0000-4000-8000-000000000001', 'Produce');
+insert into public.shopping_lists (id, name) values ('a0000000-0000-4000-8000-000000000021', 'Weekly');
+
+select tests.authenticate_as('stranger');
+-- Created before the stranger's store, so its store_id stays null and the composite foreign key does
+-- not apply: handing it to the shopper can only be refused by the lists update policy.
+insert into public.shopping_lists (id, name) values ('b0000000-0000-4000-8000-000000000022', 'Loose');
+insert into public.stores (id, name) values ('b0000000-0000-4000-8000-000000000001', 'Other shop');
+insert into public.zones (id, store_id, name) values
+  ('b0000000-0000-4000-8000-000000000011', 'b0000000-0000-4000-8000-000000000001', 'Frozen');
+insert into public.shopping_lists (id, name) values ('b0000000-0000-4000-8000-000000000021', 'Mine');
+
+-- Group 1: reads -------------------------------------------------------------------------------------
+
+select is_empty(
+  $$select * from public.shopping_lists where id = 'a0000000-0000-4000-8000-000000000021'$$,
+  'stranger group 1: shopper list by id is not visible'
+);
+select is_empty(
+  $$select * from public.stores where id = 'a0000000-0000-4000-8000-000000000001'$$,
+  'stranger group 1: shopper store by id is not visible'
+);
+select is_empty(
+  $$select * from public.zones where id = 'a0000000-0000-4000-8000-000000000012'$$,
+  'stranger group 1: shopper zone by id is not visible'
+);
+select results_eq(
+  $$select name from public.shopping_lists order by name$$,
+  array['Loose', 'Mine']::text[],
+  'stranger group 1: all lists read back as only Loose, Mine'
+);
+select results_eq(
+  $$select name from public.stores$$,
+  array['Other shop']::text[],
+  'stranger group 1: all stores read back as only Other shop'
+);
+select results_eq(
+  $$select name from public.zones$$,
+  array['Frozen']::text[],
+  'stranger group 1: all zones read back as only Frozen'
+);
+
+-- Group 2: changes and deletes -------------------------------------------------------------------------
+
+select is_empty(
+  $$update public.shopping_lists set name = 'Taken'
+     where id = 'a0000000-0000-4000-8000-000000000021' returning name$$,
+  'stranger group 2: renaming shopper list changes nothing'
+);
+select is_empty(
+  $$update public.stores set name = 'Taken'
+     where id = 'a0000000-0000-4000-8000-000000000001' returning name$$,
+  'stranger group 2: renaming shopper store changes nothing'
+);
+select is_empty(
+  $$update public.zones set name = 'Taken'
+     where id = 'a0000000-0000-4000-8000-000000000012' returning name$$,
+  'stranger group 2: renaming shopper zone changes nothing'
+);
+select is_empty(
+  $$delete from public.shopping_lists where id = 'a0000000-0000-4000-8000-000000000021' returning name$$,
+  'stranger group 2: deleting shopper list deletes nothing'
+);
+select is_empty(
+  $$delete from public.zones where id = 'a0000000-0000-4000-8000-000000000012' returning name$$,
+  'stranger group 2: deleting shopper zone deletes nothing'
+);
+select throws_ok(
+  $$delete from public.stores where id = 'a0000000-0000-4000-8000-000000000001'$$,
+  null::char(5), null,
+  'stranger group 2: deleting shopper store is refused'
+);
+
+select tests.authenticate_as('shopper');
+
+select results_eq(
+  $$select name from public.shopping_lists$$,
+  array['Weekly']::text[],
+  'stranger group 2: shopper list still reads Weekly'
+);
+select results_eq(
+  $$select name from public.stores$$,
+  array['Corner shop']::text[],
+  'stranger group 2: shopper store still reads Corner shop'
+);
+select results_eq(
+  $$select name from public.zones order by position$$,
+  array['Dairy', 'Bakery', 'Produce']::text[],
+  'stranger group 2: shopper route still reads Dairy, Bakery, Produce'
+);
+
+-- Group 3: attach and ownership ------------------------------------------------------------------------
+
+select tests.authenticate_as('stranger');
+
+select throws_ok(
+  $$insert into public.shopping_lists (name, user_id) values ('Planted', tests.get_supabase_uid('shopper'))$$,
+  null::char(5), null,
+  'stranger group 3: creating a list owned by shopper is refused'
+);
+select throws_ok(
+  $$insert into public.stores (name, user_id) values ('Planted shop', tests.get_supabase_uid('storeless'))$$,
+  null::char(5), null,
+  'stranger group 3: creating a store owned by storeless is refused'
+);
+-- In the stranger's own store, so the zones insert policy refuses first. The composite foreign key
+-- (store_id, user_id) backs it: a zone's owner always matches its store's owner.
+select throws_ok(
+  $$insert into public.zones (store_id, name, user_id)
+    values ('b0000000-0000-4000-8000-000000000001', 'Planted', tests.get_supabase_uid('shopper'))$$,
+  null::char(5), null,
+  'stranger group 3: creating a zone owned by shopper in own store is refused'
+);
+select throws_ok(
+  $$insert into public.zones (store_id, name) values ('a0000000-0000-4000-8000-000000000001', 'Planted')$$,
+  null::char(5), null,
+  'stranger group 3: adding own zone to shopper store is refused'
+);
+select throws_ok(
+  $$insert into public.shopping_lists (name, store_id)
+    values ('Planted', 'a0000000-0000-4000-8000-000000000001')$$,
+  null::char(5), null,
+  'stranger group 3: creating own list for shopper store is refused'
+);
+select throws_ok(
+  $$update public.shopping_lists set store_id = 'a0000000-0000-4000-8000-000000000001'
+     where id = 'b0000000-0000-4000-8000-000000000021'$$,
+  null::char(5), null,
+  'stranger group 3: moving own list to shopper store is refused'
+);
+select throws_ok(
+  $$update public.shopping_lists set user_id = tests.get_supabase_uid('shopper')
+     where id = 'b0000000-0000-4000-8000-000000000022'$$,
+  null::char(5), null,
+  'stranger group 3: handing own storeless list Loose to shopper is refused'
+);
+select throws_ok(
+  $$update public.zones set store_id = 'a0000000-0000-4000-8000-000000000001'
+     where id = 'b0000000-0000-4000-8000-000000000011'$$,
+  null::char(5), null,
+  'stranger group 3: moving own zone to shopper store is refused'
+);
+select throws_ok(
+  $$update public.stores set user_id = tests.get_supabase_uid('shopper')
+     where id = 'b0000000-0000-4000-8000-000000000001'$$,
+  null::char(5), null,
+  'stranger group 3: handing own store to shopper is refused'
+);
+
+-- service_role reads past RLS, so a row the stranger attached to the shopper is seen here.
+select tests.authenticate_as_service_role();
+
+select is(
+  (select count(*) from public.stores where user_id = tests.get_supabase_uid('shopper')),
+  1::bigint,
+  'stranger group 3: shopper still owns exactly one store'
+);
+select is(
+  (select count(*) from public.stores where user_id = tests.get_supabase_uid('storeless')),
+  0::bigint,
+  'stranger group 3: storeless still owns no store'
+);
+select results_eq(
+  $$select name from public.zones
+     where store_id = 'a0000000-0000-4000-8000-000000000001'
+        or user_id = tests.get_supabase_uid('shopper')
+     order by position$$,
+  array['Dairy', 'Bakery', 'Produce']::text[],
+  'stranger group 3: shopper store and account hold only Dairy, Bakery, Produce'
+);
+select results_eq(
+  $$select name from public.shopping_lists
+     where store_id = 'a0000000-0000-4000-8000-000000000001'
+        or user_id = tests.get_supabase_uid('shopper')$$,
+  array['Weekly']::text[],
+  'stranger group 3: shopper store and account hold only the Weekly list'
+);
+select results_eq(
+  $$select user_id, store_id from public.shopping_lists where id = 'b0000000-0000-4000-8000-000000000021'$$,
+  $$select tests.get_supabase_uid('stranger'), 'b0000000-0000-4000-8000-000000000001'::uuid$$,
+  'stranger group 3: stranger list Mine still belongs to stranger and stranger store'
+);
+
+-- Group 4: functions -----------------------------------------------------------------------------------
+-- The route is checked after each move: an up followed by a down would cancel out.
+
+select tests.authenticate_as('stranger');
+select throws_ok(
+  $$select public.move_zone('a0000000-0000-4000-8000-000000000012', 'up')$$,
+  null::char(5), null,
+  'stranger group 4: move_zone on shopper zone (up) is refused'
+);
+
+select tests.authenticate_as('shopper');
+select results_eq(
+  $$select name from public.zones order by position$$,
+  array['Dairy', 'Bakery', 'Produce']::text[],
+  'stranger group 4: shopper route still reads Dairy, Bakery, Produce after up'
+);
+
+select tests.authenticate_as('stranger');
+select throws_ok(
+  $$select public.move_zone('a0000000-0000-4000-8000-000000000012', 'down')$$,
+  null::char(5), null,
+  'stranger group 4: move_zone on shopper zone (down) is refused'
+);
+
+select tests.authenticate_as('shopper');
+select results_eq(
+  $$select name from public.zones order by position$$,
+  array['Dairy', 'Bakery', 'Produce']::text[],
+  'stranger group 4: shopper route still reads Dairy, Bakery, Produce after down'
+);
+
+select * from finish();
+rollback;

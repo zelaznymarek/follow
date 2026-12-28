@@ -1,0 +1,252 @@
+# Test Plan
+
+> Phased test rollout for this project. Strategy is frozen at the top
+> (§1–§5); cookbook patterns at the bottom (§6) fill in as phases ship.
+> Read before writing any new test.
+>
+> Refresh: re-run `/10x-test-plan --refresh` when stale (see §8).
+>
+> Last updated: 2026-11-22
+
+## 1. Strategy
+
+Tests follow three non-negotiable principles for this project:
+
+1. **Cost × signal.** The cheapest test that gives a real signal for the
+   risk wins. Do not promote to e2e because e2e "feels safer." Do not put a
+   vision model on top of a deterministic visual diff that already catches
+   the regression.
+2. **User concerns are first-class evidence.** Risks anchored in "the
+   team is worried about X, and the failure would surface somewhere in
+   <area>" carry the same weight as PRD lines or hot-spot data.
+3. **Risks are scenarios, not code locations.** This plan documents *what
+   could fail* and *why we believe it's likely* — drawn from documents,
+   interview, and codebase *signal* (churn, structure, test base). It does
+   NOT claim to know which line owns the failure. That knowledge is
+   produced by `/10x-research` during each rollout phase. If the plan and
+   research disagree about where the failure lives, research is the
+   ground truth.
+
+Hot-spot scope used for likelihood weighting: `src/`, `supabase/migrations/`
+(25 in-scope commits in the 30 days to 2026-11-22; excluded `__tests__/`,
+`context/`, `scripts/`, `dist/`, generated database types).
+
+## 2. Risk Map
+
+The top failure scenarios this project must protect against, ordered by
+risk = impact × likelihood. Risks are failure scenarios in user / business
+terms, not test names. The Source column cites the *evidence that surfaced
+this risk* — never a specific file as "where the failure lives" (that is
+research's job, see §1 principle #3).
+
+| # | Risk (failure scenario) | Impact | Likelihood | Source (evidence — not anchor) |
+|---|-------------------------|--------|------------|--------------------------------|
+| 1 | The shopper opens a list and zones come in an order different from the route they set, because an edit at the edges of the route (first zone up, last zone down, deleting a middle zone, appending a new zone inline) left duplicate positions, a lost zone or zones out of the order the user set (gaps after a delete are expected). | High | High | interview Q1, Q4; PRD US-01, FR-008, FR-024; hot-spot dir `supabase/migrations/` (5 changes/30d, 2 of them the store and zones migrations that own route order); research `testing-route-order-integrity` (route order is owned by the database; `src/lib/` churn is mostly other modules, weak evidence) |
+| 2 | After reordering zones on the Store tab, open views keep showing the old route until the app is restarted. | High | High | interview Q2 (a concern, not a past incident); research `testing-route-order-integrity` (likelihood is structural: tabs stay mounted and reload only on focus, and no test covers returning to the Store tab after a zone edit); hot-spot dirs `src/app/(app)/` (30 changes/30d, mostly UI polish), `src/hooks/` (8 changes/30d) |
+| 3 | After a migration is pushed, the signed-in user can no longer read or write their own lists, store and zones; the app shows an empty screen rather than an error. | High | High | interview Q3; CLAUDE.md grant and default-privilege rules; archive `2026-11-21-store-and-zones` (follow-up hardening migration); hot-spot dir `supabase/migrations/` (5 changes/30d) |
+| 4 | Abuse: another account reads or changes my lists, store, zones or products, directly or through a database function given my ids. | High | Medium | archive `2026-11-18-account-sign-in` (sign-ups open to anyone); interview Q3; PRD §Access Control |
+| 5 | A product added to a list is missing from the list view after its zone is renamed, moved or deleted, or because of how the list is sorted. | High | Medium | PRD §Guardrails and NFR "no item ever absent"; roadmap S-04 (in progress), S-06 and S-07 risk notes |
+| 6 | With no signal or a paused backend, the shopper is signed out, or sees an error or an empty list instead of a clear offline state. | High | Medium | infrastructure.md risk register (free-tier pause after 7 idle days, H × H); archive `2026-11-18-account-sign-in` (stored session trusted offline); hot-spot dirs `src/providers/`, `src/app/` |
+
+### Risk Response Guidance
+
+| Risk | What would prove protection | Must challenge | Context `/10x-research` must ground | Likely cheapest layer | Anti-pattern to avoid |
+|------|-----------------------------|----------------|--------------------------------------|-----------------------|-----------------------|
+| #1 | After any sequence of route edits, the zones read back from the account have unique positions, every surviving zone appears exactly once, and their relative order is the one the user's edits imply. Gaps after a delete are allowed. | "One middle-swap test covers ordering"; "the UI swapping two rows means the stored order changed"; "positions must run 1..n" (deleting a zone leaves a gap by design). | Grounded: the database owns route order (append and move run there; the client only renders what it reads). Per scenario: first-up and last-down no-ops, delete then move across the gap, delete then append, append to an empty store. | database integration (pgTAP via `supabase test db`, bootstrapped in Phase 1) | Expected order computed with the same helper production uses (oracle problem): write the expected name sequence by hand; testing only the middle of the list; asserting contiguity. |
+| #2 | After a route edit (reorder, add, rename, delete), navigation that re-focuses a view showing zones renders the new state with no restart. | "The screen reloads on focus, so data is fresh." Focus is not app resume: coming back from the background, or an edit made on another device, does not reload. That is missing behaviour and a known gap for a separate change, not a regression test. | Which views show zone order today (Store tab only; S-04 and S-06 add more); push → back and tab-switch re-focus paths; stale-response handling. | integration (RNTL with expo-router `renderRouter`, real screens and hook, mocked at the data-module edge) | Mounting the screen fresh with new data (always passes); stubbing the screen you return to; mocking the hook under test; writing an app-resume test that fails against current code. |
+| #3 | On a clean database with all migrations applied, the owner can create, read, update and delete their own rows and execute the functions the app calls; `anon` gets nothing. | "Dry-run succeeded, so the app works"; "an empty result means no data" (RLS denial returns empty, not an error). | Whether a local Supabase stack can run here; current grant and default-privilege rules; which functions the app calls. | database integration (pgTAP via `supabase test db`) | Testing against the hosted project; asserting "no error" instead of asserting the returned rows. |
+| #4 | User B cannot read, change, delete or attach to user A's rows, including through functions called with A's ids. | "RLS is enabled, so data is isolated"; "functions check the caller." | Policies per table; function security mode and ownership checks; foreign keys that cross owners. | database integration (pgTAP, same suite as #3) | Treating an empty result as proof of denial without checking that A's row is intact. |
+| #5 | Every item on a list appears in the list view exactly once after each kind of zone change, wherever it sorts. | "A foreign key blocks deleting a zone in use, so nothing can go missing." | The S-04 data model as shipped; how the list view joins items to zones and route order; what happens to items when a zone changes. | unit (grouping and sorting) + database test (zone deletion) | Count-only assertions (a duplicate hides a loss); fixtures with no edge cases. |
+| #6 | With the network unreachable or the backend timing out, the session survives and screens show an explicit offline state. | "Offline means fetch throws" (a paused project may answer with 5xx or hang); "an empty array means no lists." | Session provider sign-out rules; how timeouts and 5xx map to `ok` / `offline` / `error`; what each screen renders per state. | integration (Jest, fetch mocked at the network edge) + manual smoke on the Pixel 5 in airplane mode | Mocking the data module's result instead of the network edge. |
+
+## 3. Phased Rollout
+
+Each row is a discrete rollout phase that will open its own change folder
+via `/10x-new`. Status moves left-to-right through the values below; the
+orchestrator updates Status as artifacts appear on disk.
+
+| # | Phase name | Goal (one line) | Risks covered | Test types | Status | Change folder |
+|---|------------|-----------------|---------------|------------|--------|---------------|
+| 1 | Route-order integrity | Prove every zone stays exactly once, in the edited order, after edge edits, and that the route is fresh when a view is re-focused | #1, #2 | database integration (pgTAP bootstrap) + integration | complete | context/changes/testing-route-order-integrity/ |
+| 2 | Database access contract | Extend the Phase 1 pgTAP suite; every migration proves owner access and stranger isolation | #3, #4 | database integration (pgTAP, reuses the Phase 1 runner) | complete | context/changes/testing-db-access/ |
+| 3 | No item lost | Prove every list item stays visible exactly once through zone changes (starts after S-04 lands) | #5 | unit + database integration | not started | — |
+| 4 | Offline and unreachable backend | Prove the session survives and screens show an offline state, not sign-out or emptiness | #6 | integration + manual smoke | not started | — |
+| 5 | Quality-gates wiring | Run lint, typecheck, Jest and database tests on every PR; recommend a local post-edit hook | cross-cutting | gates + post-edit hook | not started | — |
+
+## 4. Stack
+
+The classic test base for this project. AI-native tools (if any) carry a
+`checked:` date so future readers can see which lines need re-verification.
+Test base profile: `meaningful` — Jest configured, 21 test files under
+`__tests__/` spread across screens, data modules, hooks and the session
+provider; no database tests, no device e2e, no CI test run.
+
+| Layer | Tool | Version | Notes |
+|-------|------|---------|-------|
+| unit + integration | Jest + jest-expo | 30.5.2 / 58.0.14 | Existing; keep the CLAUDE.md config workarounds. |
+| component / screen | React Native Testing Library | 14.1.0 | `render` is async. |
+| network edge mocking | Jest mocks at the fetch / Supabase client boundary | n/a | Never mock the module under test. |
+| database (RLS, grants, functions) | pgTAP via `supabase test db` (Supabase CLI) | 3.2.0 | Existing — `supabase/tests/`; helpers pinned to basejump 0.0.6, vendored (no network); local stack only (§6.3); checked: 2026-12-28. |
+| e2e on device | none — manual smoke on the Pixel 5 | n/a | Device automation not justified at this scale (cost × signal). |
+| (optional) AI-native | Claude Code post-edit hook running related Jest tests — checked: 2026-11-22 | n/a | When NOT to use: as a substitute for the CI gate, or for database tests that need the local stack running. |
+
+**Stack grounding tools (current session):**
+- Docs: Context7 — confirmed Supabase RLS testing with pgTAP and `supabase test db`; checked: 2026-11-22
+- Search: WebSearch — available, not used (Context7 covered the stack question); checked: 2026-11-22
+- Runtime/browser: Claude in Chrome — available, not used: the web build is excluded (§7); checked: 2026-11-22
+- Provider/platform: Linear MCP — available, not used for gates; no Supabase or GitHub MCP in this session; checked: 2026-11-22
+
+## 5. Quality Gates
+
+The full set of gates that must pass before a change reaches production.
+"Required after §3 Phase <N>" means the gate is enforced once that rollout
+phase lands; before that, the gate is `planned`.
+
+| Gate | Where | Required? | Catches |
+|------|-------|-----------|---------|
+| Biome lint + format, `tsc --noEmit` | local (`/verify`) + CI | required locally; in CI after §3 Phase 5 | syntax, type and style drift |
+| Jest unit + integration | local + CI | required locally; in CI after §3 Phase 5 | staleness and offline-state regressions |
+| `supabase test db` (pgTAP) | local + CI | required after §3 Phase 1; in CI after §3 Phase 5 | route-order corruption; migrations that break owner access or isolation |
+| `db push --remote --dry-run` + human approval | local | required (CLAUDE.md) | unintended remote schema changes |
+| post-edit hook | local (agent loop) | recommended after §3 Phase 5 | regressions at edit time |
+| manual smoke on Pixel 5 (airplane mode) | device, before OTA to `preview` | required after §3 Phase 4 for offline-touching changes | device-only offline and session failures |
+
+## 6. Cookbook Patterns
+
+How to add new tests in this project. Each sub-section is filled in once
+the relevant rollout phase ships; before that, the sub-section reads
+"TBD — see §3 Phase <N>."
+
+### 6.1 Adding a test for route-order logic
+
+Route order lives in Postgres (`zones_set_position` trigger, `public.move_zone`), so test it there,
+not in Jest. Copy `supabase/tests/zones_route_order_test.sql`. Runner and file rules: §6.3.
+
+- Add scenarios to `zones_route_order_test.sql`, or start `supabase/tests/<topic>_test.sql`. Update `select plan(n)` to the new assertion count.
+- One user per scenario: `tests.create_supabase_user('<scenario>')` at the top of the file, then `tests.authenticate_as('<scenario>')` where the scenario starts. Each user owns one store, so `(select id from public.stores)` is that user's store.
+- Edit zones the way the app does: a plain `insert into public.zones (store_id, name)`, `public.move_zone(<zone id>, 'up' | 'down')`, a plain `delete`.
+- Assert two things per scenario:
+  - `results_eq($$select name from public.zones where store_id = … order by position$$, array[…]::text[], '<scenario>: route reads …')`, with the names written by hand from the scenario;
+  - `count(distinct position)` equals `count(*)` for the store (positions are unique).
+- Never assert position values or `1..n`: a delete leaves a gap by design.
+- Cover edge, gap and append cases, not only a middle swap: first up and last down are no-ops, delete then move across the gap, delete then append, append to an empty store, a client-supplied position is ignored.
+- Error cases: `throws_ok(<sql>, '22023' | 'PT404', null, '<description>')`, then check the route is unchanged.
+- Don't: compute the expected order with SQL or code that mirrors production; assert "no error" instead of the route.
+- Prove the test can fail, in the local database only: put a broken `create or replace function public.move_zone(...)` (or `public.zones_set_position()`) right after `select plan(n);`, run `npx supabase test db`, check the targeted scenario goes red, then `git checkout -- <file>`. The final `rollback` restores the real function. Never commit the break. Shipped checks: a neighbour at exactly `position ± 1` fails only the gap-move scenario; append with `count(*) + 1` fails the gap-append insert with a duplicate position.
+
+### 6.2 Adding a screen test that crosses navigation
+
+Freshness is a client concern: `useStore` reloads when its screen gains focus. Copy
+`__tests__/store-refocus-test.tsx` (push → back) or `__tests__/store-tab-refocus-test.tsx` (tab switch).
+
+- File: `__tests__/<view>-refocus-test.tsx`.
+- Render the real screens and the real `useStore`. Mock only `@/lib/store`, with every export the screens import.
+  - Push → back: `renderRouter({ 'store/_layout': …, 'store/index': …, 'store/name': …, 'store/zones/[id]': … }, { initialUrl: '/store' })` with the real screen modules.
+  - Tab switch: `renderRouter('./src/app', { initialUrl: '/store' })` plus the root-layout mocks: signed-in `useSession`, pass-through `SessionProvider`, `@/lib/shopping-lists`, `AnimatedSplashOverlay`.
+- Change what `fetchStore` resolves to (the server state after the edit) before navigating back. The expected route is what the mock now answers, not an order computed in the test.
+- Assert with a `waitFor`-based `expectRoute([...])`: the old route stays on screen while the focus reload runs. Also assert `fetchStore` calls; in tab tests count relative to the calls before leaving (`callsBefore + 1`).
+- Tab switch under Jest: NativeTabs renders no tab bar. Switch with `await act(() => router.navigate('/'))` and `router.navigate('/store')` from `expo-router`. `testRouter.navigate` fails its own pathname check because NativeTabs appends `__internal_expo_router_no_animation`.
+- In tab tests, guard against a fresh mount: before leaving, open Add zone and type into New zone; after coming back, assert the text is still there. A remount also loads fresh data, so the freshness check would pass for the wrong reason.
+- The tab-switch test is automated (this change's Phase 4 found it feasible under Jest); the manual fallback was not needed.
+- Don't: mount the screen fresh with new data; stub the screen you return to; mock `useStore`; write an app-resume test (see Known gap).
+- Prove the test can fail: replace `useFocusEffect(useCallback(() => { load(); }, [load]))` in `src/hooks/use-store.ts` with a mount-only `useEffect`. Every refocus test must go red on the stale route. Revert.
+- **Known gap (separate change):** app resume, and edits made on another device while the Store tab stays focused, do not reload the route. `useStore` reloads on focus only (`src/hooks/use-store.ts`), and the only `AppState` listener in `src/` toggles token refresh (`src/lib/supabase.ts`). The old route stays until the user switches tab and back, or restarts. This is missing behaviour, not a regression: a test would fail against current code. Fix and test it in its own change. Evidence: `context/changes/testing-route-order-integrity/research.md`, finding 6.
+
+### 6.3 Adding a database test for a new table or function
+
+Database tests run with pgTAP against the local Supabase stack only. Examples:
+`supabase/tests/001_test_helpers_test.sql`, `supabase/tests/zones_route_order_test.sql`.
+
+- Needs Docker Desktop running. The Supabase CLI cannot run inside the agent sandbox (it writes `~/.supabase/` and needs the Docker socket): an agent asks the user before running any `supabase` command outside it.
+- Start the stack: `npx supabase start`. The first run pulls the images and applies every migration in `supabase/migrations/`.
+- Run: `npx supabase test db`. It targets the local stack by default (CLI 3.2.0, checked in Phase 1); no flag needed. The first run pulls the `pg_prove` image; later runs take about a second.
+- Never pass `--remote` or `--linked`: tests create users and replace functions.
+- Helpers: `supabase/tests/000-setup-tests-hooks.sql` is a vendored copy of basejump-supabase_test_helpers 0.0.6 (MIT; source, fetch date and sha256 in its header). No network at test time. To upgrade, replace the vendored block and update the header.
+  - `tests.create_supabase_user('<id>')` creates a user; call it before switching role.
+  - `tests.authenticate_as('<id>')` switches to role `authenticated` with `auth.uid()` = that user (proven by `001_test_helpers_test.sql`). Edits made this way go through RLS, column grants and `security invoker` functions, as app requests do.
+  - `tests.clear_authentication()` switches to `anon`.
+  - `tests.authenticate_as_service_role()` switches to `service_role`, which reads past RLS.
+- Files run in name order. `000-` runs first, outside a transaction, and persists the helpers (schemas `tests`, `test_overrides`) in the local database: keep it idempotent and add no tests to it.
+- Every other file is `<topic>_test.sql` and has this shape:
+
+  ```sql
+  begin;
+  select plan(<n>);
+  select tests.create_supabase_user('<id>');
+  select tests.authenticate_as('<id>');
+  -- edits and assertions
+  select * from finish();
+  rollback;
+  ```
+
+- CI wiring is §3 Phase 5.
+
+**Access contract: every migration that adds a table or a callable function ships with this.**
+Three files pin it (Risks #3, #4):
+
+- `supabase/tests/access_catalog_test.sql` — exact privileges per role (`table_privs_are`, `column_privs_are`, `function_privs_are`) on each table, its ownership columns and each callable function, plus a schema-wide guard. The guard fails when a table in `public` has RLS off, when a view or materialized view in `public` that `authenticated` can read is not `security_invoker` (it would bypass RLS), when `anon` or `PUBLIC` holds any privilege on a relation in `public` (column grants included), when `anon` can execute a function in `public` other than `ping()`, or when a function in `public` is `security definer`.
+  - Exemptions are explicit and commented: `ping()` (keep-alive, not asserted) and extension-owned functions. The definer allow-list is empty; a definer function goes on it only together with a stranger scenario proving it checks ownership itself.
+  - Write expected privileges by hand from the migration, never from catalog output.
+- `supabase/tests/access_owner_test.sql` — one owner runs the SQL behind each app call in `src/lib/` and asserts the rows it returns (`results_eq` over `insert/update/delete … returning`; pgTAP accepts DML with `returning`). Then `anon` is refused on every table and function, and the owner's data is read back intact.
+- `supabase/tests/access_stranger_test.sql` — the stranger knows every id of the shopper's rows and tries each path: read, rename, delete, insert with the shopper's `user_id`, attach own rows to the shopper's store, hand own rows to the shopper, `move_zone` on the shopper's zone. Each group ends with an intact check.
+
+For a new table or function (products arrive with S-04):
+
+1. Add its privileges to `access_catalog_test.sql`; the guard already covers RLS, `anon` and definer.
+2. Add the app calls that use it to `access_owner_test.sql`, plus an `anon` refusal.
+3. Add the cross-owner paths to `access_stranger_test.sql`, including every foreign key that could point at another owner's row, and any function that takes an id.
+
+Rules:
+
+- Assert returned rows, never "no error": an RLS denial returns an empty result, not an error. A dropped grant errors; a broken policy returns nothing.
+- Refusals assert any error: `throws_ok(<sql>, null::char(5), null, '<description>')`. The two-argument form treats the text as the expected error, not the description. The catalog file pins grants, column grants and definer status, not policies: a policy is proven only by behaviour, so aim each refusal at a target where only that policy can refuse (no unique key, foreign key or trigger that would refuse anyway), and prove it by opening the policy.
+- An empty result is not proof of denial. After each group of refused writes, read the victim's data back: as the victim for reads, renames and deletes; through `tests.authenticate_as_service_role()` for attach attempts, because a row the stranger put in the victim's store is invisible to the victim.
+- Check intact state after each attempt when two attempts can cancel out (`move_zone` up then down restores the route).
+- Give the victim's rows literal UUIDs: under RLS the stranger cannot look them up.
+- `now()` is fixed inside the transaction, so rows created in one file share `created_at`: compare such rows as a set (`set_eq`).
+- Prove the test can fail (local database only), as in §6.1: put the break as postgres right after `select plan(n);`, run, confirm red, `git checkout -- <file>`. Shipped breaks: `grant select on public.stores to anon`, an unrevoked `create function public.leak()`, `alter function public.move_zone(uuid, text) security definer`, `alter table … disable row level security`, a select policy `using (false)` (owner) or `using (true)` (stranger).
+- Postgres applies the select policy to `update … where` and `delete … where` too, so opening only a delete or update policy breaks nothing a stranger can reach. To prove a delete test, open the select and delete policies together.
+
+### 6.4 Adding a test for list completeness
+
+- TBD — see §3 Phase 3 for the every-item-exactly-once pattern across zone changes.
+
+### 6.5 Adding a test for offline and unreachable states
+
+- TBD — see §3 Phase 4 for the network-edge pattern (unreachable, timeout, 5xx) and the device smoke checklist.
+
+### 6.6 Per-rollout-phase notes
+
+(Appended by each rollout phase after it lands.)
+
+**§3 Phase 2 — Database access contract** (`context/changes/testing-db-access/`)
+
+- Refusals assert "any error" (decided in planning). A refusal that falls back to a weaker layer stays green, e.g. if the `zones_set_position` store check went away, the composite foreign key would still refuse. The catalog file names grant and definer drift; policies and trigger bodies are not pinned. The review moved three stranger refusals that a unique key or foreign key also blocked onto targets only the policy can refuse (`reviews/impl-review.md` F1).
+- `ping()` is not asserted. A dropped `anon` grant on it shows up as a failed keep-alive run, not here.
+- Products have no table yet. The schema guard covers their RLS, `anon` exposure and definer status as soon as S-04 adds them; S-04 owns their owner and stranger scenarios (§6.3 steps 1–3).
+- pgTAP cannot prove: PostgREST's HTTP status mapping (`42501` → 401, `PT404` → 404), `.single()` on zero rows, or the `stores → zones` embedding in `fetchStore`. Hosted parity is not tested: the hosted project began with Supabase's old default privileges. Manual check in the hosted SQL editor (the archived query in `context/archive/2026-11-21-store-and-zones/plan.md` predates the column grants; don't use its expected values):
+  - `select table_name, grantee, privilege_type from information_schema.role_table_grants where table_schema = 'public' and table_name in ('shopping_lists', 'stores', 'zones') and grantee in ('anon', 'authenticated') order by 1, 2, 3;` — expected, `authenticated` only: shopping_lists DELETE, INSERT, SELECT, UPDATE; stores INSERT, SELECT; zones DELETE, INSERT, SELECT. No `anon` rows.
+  - `select table_name, column_name from information_schema.column_privileges where table_schema = 'public' and table_name in ('stores', 'zones') and grantee = 'authenticated' and privilege_type = 'UPDATE' order by 1, 2;` — expected: stores name; zones name, position.
+- Known gaps: `table_privs_are` does not check PostgreSQL 17's `MAINTAIN` privilege for `authenticated` (the schema guard does cover it for `anon` and `PUBLIC`); foreign tables are outside the guard. `shopping_lists` still grants table-wide UPDATE to `authenticated` (known follow-up for the next lists migration); the catalog file pins it as is.
+
+## 7. What We Deliberately Don't Test
+
+Exclusions agreed during the rollout (Phase 2 interview, Q5). Future
+contributors should respect these unless the underlying assumption changes.
+
+- **Web build** — only Android is used; web is a starter by-product. Existing web-split files keep compiling under typecheck, but no tests target web behaviour. Re-evaluate if anyone starts using the web build. (Source: Phase 2 interview Q5.)
+- **Features parked by the PRD** — multiple stores, household sharing, creating lists, zones or stores offline. Re-evaluate when a milestone brings them in. (Source: PRD §Non-Goals.)
+- **Offline mark delivery (FR-026)** — not untested by choice, only deferred: the feature does not exist yet. Add it via `--refresh` when S-05 enters planning. (Source: challenger pass, roadmap S-05.)
+
+## 8. Freshness Ledger
+
+- Strategy (§1–§5) last reviewed: 2026-11-22
+- Stack versions last verified: 2026-11-22
+- AI-native tool references last verified: 2026-11-22
+
+Refresh (`/10x-test-plan --refresh`) when:
+
+- a new top-3 risk surfaces from the roadmap or archive,
+- a recommended tool's `checked:` date is older than three months,
+- the project's tech stack changes (new framework, new test runner),
+- §7 negative-space no longer matches what the team believes.
