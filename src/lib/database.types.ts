@@ -14,6 +14,82 @@ export type Database = {
   }
   public: {
     Tables: {
+      list_items: {
+        Row: {
+          created_at: string
+          id: string
+          list_id: string
+          product_id: string
+          quantity: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          list_id: string
+          product_id: string
+          quantity?: string | null
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          list_id?: string
+          product_id?: string
+          quantity?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "list_items_list_id_user_id_fkey"
+            columns: ["list_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "shopping_lists"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "list_items_product_id_user_id_fkey"
+            columns: ["product_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      products: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          user_id: string
+          zone_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          user_id?: string
+          zone_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          user_id?: string
+          zone_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "products_zone_id_user_id_fkey"
+            columns: ["zone_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "zones"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
       shopping_lists: {
         Row: {
           created_at: string
@@ -22,6 +98,7 @@ export type Database = {
           store_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -53,6 +130,7 @@ export type Database = {
           name: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -76,6 +154,7 @@ export type Database = {
           store_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -107,11 +186,21 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_list_item: {
+        Args: {
+          p_list_id: string
+          p_name: string
+          p_new_zone_name?: string
+          p_quantity?: string
+          p_zone_id?: string
+        }
+        Returns: string
+      }
       move_zone: {
         Args: { p_direction: string; p_zone_id: string }
         Returns: undefined
       }
-      ping: { Args: never; Returns: number }
+      ping: { Args: Record<PropertyKey, never>; Returns: number }
     }
     Enums: {
       [_ in never]: never

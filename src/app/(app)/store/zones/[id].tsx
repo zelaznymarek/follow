@@ -30,6 +30,7 @@ const SAVE_MESSAGES = {
 } as const;
 
 const DELETE_MESSAGES = {
+  inUse: "Products use this zone, so it can't be deleted.",
   offline: 'Deleting needs a connection.',
   error: "Couldn't delete the zone. Try again.",
 } as const;

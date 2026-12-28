@@ -1,15 +1,22 @@
 import { Redirect } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { AddProductForm } from '@/components/add-product-form';
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { Chip } from '@/components/chip';
+import { ListItemsView } from '@/components/list-items-view';
 import { MyListsView } from '@/components/my-lists-view';
+import { NoStorePrompt } from '@/components/no-store-prompt';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import type { ShoppingListsState } from '@/hooks/use-shopping-lists';
 import { useTheme } from '@/hooks/use-theme';
+import type { ListItem } from '@/lib/list-items';
+import type { Product } from '@/lib/products';
 import type { ShoppingList } from '@/lib/shopping-lists';
+import type { Zone } from '@/lib/store';
 
 // Fixed dates keep screenshots stable; the unnamed list shows its creation date as the title.
 const SAMPLE_LISTS: ShoppingList[] = [
@@ -26,10 +33,63 @@ const LIST_STATES: { label: string; state: ShoppingListsState; lists: ShoppingLi
   { label: 'Error', state: 'error', lists: [] },
 ];
 
+const SAMPLE_ZONES: Zone[] = [
+  'Fruit and vegetables',
+  'Bakery',
+  'Dairy',
+  'Meat and fish',
+  'Frozen',
+  'Household',
+].map((name, index) => ({ id: `zone-${index + 1}`, name, position: index + 1 }));
+
+const SAMPLE_PRODUCTS: Product[] = [{ id: 'product-1', name: 'Milk', zoneId: 'zone-3' }];
+
+const SAMPLE_ITEMS: ListItem[] = [
+  {
+    id: 'item-1',
+    quantity: '2',
+    product: { id: 'product-1', name: 'Milk' },
+    zone: { id: 'zone-3', name: 'Dairy' },
+  },
+  {
+    id: 'item-2',
+    quantity: null,
+    product: { id: 'product-2', name: 'Bread' },
+    zone: { id: 'zone-2', name: 'Bakery' },
+  },
+  {
+    id: 'item-3',
+    quantity: '300g',
+    product: { id: 'product-3', name: 'Cherry tomatoes on the vine from the local farm' },
+    zone: { id: 'zone-1', name: 'Fruit and vegetables' },
+  },
+];
+
+const FORM_STATES: { label: string; name: string; zones: Zone[] }[] = [
+  { label: 'Empty', name: '', zones: SAMPLE_ZONES },
+  { label: 'Known product', name: 'milk', zones: SAMPLE_ZONES },
+  { label: 'New product', name: 'Butter', zones: SAMPLE_ZONES },
+  { label: 'New product, no zones yet', name: 'Butter', zones: [] },
+];
+
 function noop() {}
 
+async function addNothing() {
+  return { ok: true, data: 'sample' } as const;
+}
+
+async function setNoQuantity() {
+  return { ok: true, data: null } as const;
+}
+
+async function removeNothing() {
+  return null;
+}
+
+const ITEM_ACTIONS = { onSetQuantity: setNoQuantity, onRemove: removeNothing };
+
 /**
- * Dev-only page showing every My lists state and the Button states side by side. Meant for web
+ * Dev-only page showing every state of My lists, a list's products and the shared components. Meant for web
  * screenshots: on native the nested FlatList inside this ScrollView logs a VirtualizedList warning.
  */
 export default function KitchenSinkScreen() {
@@ -60,6 +120,64 @@ function KitchenSink() {
               </View>
             </View>
           ))}
+        </View>
+
+        <ThemedText type="smallBold" themeColor="textSecondary">
+          List items
+        </ThemedText>
+        <View style={styles.grid}>
+          <View style={styles.column}>
+            <ThemedText type="smallBold">Several</ThemedText>
+            <ListItemsView items={SAMPLE_ITEMS} {...ITEM_ACTIONS} />
+          </View>
+          <View style={styles.column}>
+            <ThemedText type="smallBold">Editing a quantity</ThemedText>
+            <ListItemsView items={SAMPLE_ITEMS} {...ITEM_ACTIONS} initialEditingId="item-3" />
+          </View>
+          <View style={styles.column}>
+            <ThemedText type="smallBold">Row error</ThemedText>
+            <ListItemsView
+              items={SAMPLE_ITEMS}
+              {...ITEM_ACTIONS}
+              initialError={{ itemId: 'item-1', message: 'Removing needs a connection.' }}
+            />
+          </View>
+          <View style={styles.column}>
+            <ThemedText type="smallBold">Empty</ThemedText>
+            <ListItemsView items={[]} {...ITEM_ACTIONS} />
+          </View>
+        </View>
+
+        <ThemedText type="smallBold" themeColor="textSecondary">
+          Add product
+        </ThemedText>
+        <View style={styles.grid}>
+          {FORM_STATES.map(({ label, name, zones }) => (
+            <View key={label} style={styles.column}>
+              <ThemedText type="smallBold">{label}</ThemedText>
+              <AddProductForm
+                products={SAMPLE_PRODUCTS}
+                zones={zones}
+                onAdd={addNothing}
+                onAdded={noop}
+                initialName={name}
+              />
+            </View>
+          ))}
+          <View style={styles.column}>
+            <ThemedText type="smallBold">No store</ThemedText>
+            <NoStorePrompt onGoToStore={noop} />
+          </View>
+        </View>
+
+        <ThemedText type="smallBold" themeColor="textSecondary">
+          Chip
+        </ThemedText>
+        <View style={styles.grid}>
+          <Chip label="Unselected" selected={false} onPress={noop} />
+          <Chip label="Selected" selected onPress={noop} />
+          <Chip label="Disabled" selected={false} onPress={noop} disabled />
+          <Chip label="Selected, disabled" selected onPress={noop} disabled />
         </View>
 
         <ThemedText type="smallBold" themeColor="textSecondary">

@@ -1,5 +1,6 @@
 -- Risk #3: after all migrations, the signed-in owner can still do everything the app's data modules
--- ask of the database (src/lib/store.ts, src/lib/shopping-lists.ts), and anon gets nothing. Every
+-- ask of the database (src/lib/store.ts, src/lib/shopping-lists.ts,
+-- src/lib/products.ts, src/lib/list-items.ts), and anon gets nothing. Every
 -- step runs the SQL behind one app call and asserts the rows it returns: a broken policy returns an
 -- empty result with no error, so "no error" alone would pass. A dropped grant fails the same
 -- assertions with an error. Expected values are written by hand from the steps.
@@ -7,7 +8,7 @@
 -- statements match the app's (the database fills user_id, position and the list's store_id).
 -- Refusals assert "any error" and are followed by a check that the owner's data is intact.
 begin;
-select plan(31);
+select plan(44);
 
 select tests.create_supabase_user('owner');
 select tests.authenticate_as('owner');
@@ -139,7 +140,58 @@ select set_eq(
   'deleteList: only the unnamed list is left'
 );
 
--- 3. Store deletion is out of scope: no grant, no policy -------------------------------------------
+-- 3. Products and list items (src/lib/products.ts, src/lib/list-items.ts) ---------------------------
+-- Only the unnamed list is left, so it is the one the items go on.
+
+select results_eq(
+  $$select public.add_list_item((select id from public.shopping_lists), 'Milk', '2', '5a000000-0000-4000-8000-000000000011') is not null$$,
+  array[true],
+  'addListItem: the owner gets the new item id'
+);
+select results_eq(
+  $$select name, zone_id from public.products$$,
+  $$values ('Milk'::text, '5a000000-0000-4000-8000-000000000011'::uuid)$$,
+  'fetchProducts: Milk reads back with its zone'
+);
+select results_eq(
+  $$select i.quantity, p.name, z.name
+      from public.list_items i
+      join public.products p on p.id = i.product_id
+      join public.zones z on z.id = p.zone_id
+     where i.list_id = (select id from public.shopping_lists)$$,
+  $$values ('2'::text, 'Milk'::text, 'Dairy'::text)$$,
+  'fetchListItems: the item reads back with its product and zone'
+);
+select results_eq(
+  $$update public.list_items set quantity = '300g' returning quantity$$,
+  array['300g']::text[],
+  'setItemQuantity: update returns the new quantity'
+);
+select results_eq(
+  $$delete from public.list_items returning quantity$$,
+  array['300g']::text[],
+  'removeListItem: delete reports the removed item'
+);
+select results_eq(
+  $$select name from public.products$$,
+  array['Milk']::text[],
+  'removeListItem: the product is still remembered'
+);
+
+insert into public.shopping_lists (name) values ('Party');
+select public.add_list_item((select id from public.shopping_lists where name = 'Party'), 'Milk');
+
+select results_eq(
+  $$delete from public.shopping_lists where name = 'Party' returning name$$,
+  array['Party']::text[],
+  'deleteList: a list with items can be deleted'
+);
+select is_empty(
+  $$select id from public.list_items$$,
+  'deleteList: its items are gone'
+);
+
+-- 4. Store deletion is out of scope: no grant, no policy -------------------------------------------
 
 select throws_ok(
   $$delete from public.stores$$,
@@ -152,7 +204,7 @@ select results_eq(
   'store delete: the store is still there'
 );
 
--- 4. anon gets nothing -----------------------------------------------------------------------------
+-- 5. anon gets nothing -----------------------------------------------------------------------------
 
 select tests.clear_authentication();
 
@@ -191,6 +243,26 @@ select throws_ok(
   null::char(5), null,
   'anon: move_zone on the owner''s zone is refused'
 );
+select throws_ok(
+  $$select * from public.products$$,
+  null::char(5), null,
+  'anon: reading products is refused'
+);
+select throws_ok(
+  $$select * from public.list_items$$,
+  null::char(5), null,
+  'anon: reading list_items is refused'
+);
+select throws_ok(
+  $$insert into public.products (name, zone_id) values ('Anon product', '5a000000-0000-4000-8000-000000000011')$$,
+  null::char(5), null,
+  'anon: creating a product is refused'
+);
+select throws_ok(
+  $$select public.add_list_item(gen_random_uuid(), 'Milk')$$,
+  null::char(5), null,
+  'anon: add_list_item is refused'
+);
 
 select tests.authenticate_as('owner');
 
@@ -208,6 +280,11 @@ select set_eq(
   $$select name from public.shopping_lists$$,
   $$values (null::text)$$,
   'anon: owner lists unchanged'
+);
+select results_eq(
+  $$select name from public.products$$,
+  array['Milk']::text[],
+  'anon: owner products still read Milk'
 );
 
 select * from finish();

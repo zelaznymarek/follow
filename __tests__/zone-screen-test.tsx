@@ -9,7 +9,7 @@ import type { Zone } from '@/lib/store';
 
 const mockFetchZone = jest.fn<Promise<RequestResult<Zone | null>>, [string]>();
 const mockRenameZone = jest.fn<Promise<RequestResult<Zone, 'duplicate'>>, [string, string]>();
-const mockDeleteZone = jest.fn<Promise<RequestResult<void>>, [string]>();
+const mockDeleteZone = jest.fn<Promise<RequestResult<void, 'inUse'>>, [string]>();
 
 jest.mock('@/lib/store', () => ({
   ZONE_NAME_MAX_LENGTH: 40,
@@ -175,6 +175,7 @@ describe('<ZoneScreen />', () => {
   test.each([
     ['offline', 'Deleting needs a connection.'],
     ['error', "Couldn't delete the zone. Try again."],
+    ['inUse', "Products use this zone, so it can't be deleted."],
   ] as const)('a delete that fails %s shows an alert and stays', async (reason, message) => {
     mockDeleteZone.mockResolvedValue({ ok: false, reason });
     const router = await openZone();

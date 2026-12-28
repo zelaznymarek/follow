@@ -1,13 +1,13 @@
--- Risk #4: another account cannot read, change, delete or attach to my lists, store and zones,
--- directly or through move_zone called with my ids. The stranger knows every id of the shopper's
--- rows (fixed below) and tries each path from research finding 3. Under RLS a refused read, update or
--- delete returns nothing, which looks exactly like a missing row, so every group ends with a check
+-- Risk #4: another account cannot read, change, delete or attach to my lists, store, zones,
+-- products or list items, directly or through move_zone or add_list_item called with my ids. The
+-- stranger knows every id of the shopper's rows (fixed below) and tries each path from research
+-- finding 3. Under RLS a refused read, update or delete returns nothing, which looks exactly like a missing row, so every group ends with a check
 -- that the shopper's data is intact. Attach attempts are checked through service_role: a row the
 -- stranger managed to put in the shopper's store would be invisible to the shopper.
 -- Refusals assert "any error". access_catalog_test.sql pins grants and definer status but not policies,
 -- so each attempt targets a row where only the policy under test can refuse it.
 begin;
-select plan(33);
+select plan(49);
 
 select tests.create_supabase_user('shopper');
 select tests.create_supabase_user('stranger');
@@ -26,15 +26,26 @@ insert into public.zones (id, store_id, name) values
 insert into public.zones (id, store_id, name) values
   ('a0000000-0000-4000-8000-000000000013', 'a0000000-0000-4000-8000-000000000001', 'Produce');
 insert into public.shopping_lists (id, name) values ('a0000000-0000-4000-8000-000000000021', 'Weekly');
+-- Eggs is on no list, so planting it on Weekly cannot trip unique (list_id, product_id).
+insert into public.products (id, name, zone_id) values
+  ('a0000000-0000-4000-8000-000000000031', 'Milk', 'a0000000-0000-4000-8000-000000000011'),
+  ('a0000000-0000-4000-8000-000000000032', 'Eggs', 'a0000000-0000-4000-8000-000000000011');
+insert into public.list_items (id, list_id, product_id, quantity) values
+  ('a0000000-0000-4000-8000-000000000041', 'a0000000-0000-4000-8000-000000000021', 'a0000000-0000-4000-8000-000000000031', '2');
 
 select tests.authenticate_as('stranger');
 -- Created before the stranger's store, so its store_id stays null and the composite foreign key does
--- not apply: handing it to the shopper can only be refused by the lists update policy.
+-- not apply: handing it to the shopper is refused by the missing update grant on lists.
 insert into public.shopping_lists (id, name) values ('b0000000-0000-4000-8000-000000000022', 'Loose');
 insert into public.stores (id, name) values ('b0000000-0000-4000-8000-000000000001', 'Other shop');
 insert into public.zones (id, store_id, name) values
   ('b0000000-0000-4000-8000-000000000011', 'b0000000-0000-4000-8000-000000000001', 'Frozen');
 insert into public.shopping_lists (id, name) values ('b0000000-0000-4000-8000-000000000021', 'Mine');
+insert into public.products (id, name, zone_id) values
+  ('b0000000-0000-4000-8000-000000000031', 'Ice', 'b0000000-0000-4000-8000-000000000011'),
+  ('b0000000-0000-4000-8000-000000000032', 'Peas', 'b0000000-0000-4000-8000-000000000011');
+insert into public.list_items (list_id, product_id, quantity) values
+  ('b0000000-0000-4000-8000-000000000021', 'b0000000-0000-4000-8000-000000000031', '1');
 
 -- Group 1: reads -------------------------------------------------------------------------------------
 
@@ -65,13 +76,24 @@ select results_eq(
   array['Frozen']::text[],
   'stranger group 1: all zones read back as only Frozen'
 );
+select results_eq(
+  $$select name from public.products order by name$$,
+  array['Ice', 'Peas']::text[],
+  'stranger group 1: all products read back as only Ice, Peas'
+);
+select results_eq(
+  $$select list_id from public.list_items$$,
+  array['b0000000-0000-4000-8000-000000000021']::uuid[],
+  'stranger group 1: all items read back as only the one on Mine'
+);
 
 -- Group 2: changes and deletes -------------------------------------------------------------------------
 
-select is_empty(
+select throws_ok(
   $$update public.shopping_lists set name = 'Taken'
-     where id = 'a0000000-0000-4000-8000-000000000021' returning name$$,
-  'stranger group 2: renaming shopper list changes nothing'
+     where id = 'a0000000-0000-4000-8000-000000000021'$$,
+  null::char(5), null,
+  'stranger group 2: renaming shopper list is refused'
 );
 select is_empty(
   $$update public.stores set name = 'Taken'
@@ -96,6 +118,20 @@ select throws_ok(
   null::char(5), null,
   'stranger group 2: deleting shopper store is refused'
 );
+select is_empty(
+  $$update public.list_items set quantity = '99'
+     where id = 'a0000000-0000-4000-8000-000000000041' returning quantity$$,
+  'stranger group 2: changing shopper item quantity changes nothing'
+);
+select is_empty(
+  $$delete from public.list_items where id = 'a0000000-0000-4000-8000-000000000041' returning id$$,
+  'stranger group 2: deleting shopper item deletes nothing'
+);
+select throws_ok(
+  $$delete from public.products where id = 'a0000000-0000-4000-8000-000000000032'$$,
+  null::char(5), null,
+  'stranger group 2: deleting shopper product is refused'
+);
 
 select tests.authenticate_as('shopper');
 
@@ -113,6 +149,12 @@ select results_eq(
   $$select name from public.zones order by position$$,
   array['Dairy', 'Bakery', 'Produce']::text[],
   'stranger group 2: shopper route still reads Dairy, Bakery, Produce'
+);
+select results_eq(
+  $$select p.name, i.quantity
+      from public.list_items i join public.products p on p.id = i.product_id$$,
+  $$values ('Milk'::text, '2'::text)$$,
+  'stranger group 2: shopper items still read Milk, 2'
 );
 
 -- Group 3: attach and ownership ------------------------------------------------------------------------
@@ -172,6 +214,38 @@ select throws_ok(
   null::char(5), null,
   'stranger group 3: handing own store to shopper is refused'
 );
+-- Every id belongs to the shopper, so the foreign keys hold and only the insert policies can refuse.
+select throws_ok(
+  $$insert into public.products (name, zone_id, user_id)
+    values ('Planted', 'a0000000-0000-4000-8000-000000000011', tests.get_supabase_uid('shopper'))$$,
+  null::char(5), null,
+  'stranger group 3: creating a product owned by shopper is refused'
+);
+select throws_ok(
+  $$insert into public.list_items (list_id, product_id, user_id)
+    values ('a0000000-0000-4000-8000-000000000021',
+            'a0000000-0000-4000-8000-000000000032', tests.get_supabase_uid('shopper'))$$,
+  null::char(5), null,
+  'stranger group 3: creating an item owned by shopper is refused'
+);
+-- Own rows pointing at the shopper's: only the composite foreign keys can refuse.
+select throws_ok(
+  $$insert into public.products (name, zone_id) values ('Planted', 'a0000000-0000-4000-8000-000000000011')$$,
+  null::char(5), null,
+  'stranger group 3: putting own product in shopper zone is refused'
+);
+select throws_ok(
+  $$insert into public.list_items (list_id, product_id)
+    values ('a0000000-0000-4000-8000-000000000021', 'b0000000-0000-4000-8000-000000000032')$$,
+  null::char(5), null,
+  'stranger group 3: putting own product on shopper list is refused'
+);
+select throws_ok(
+  $$insert into public.list_items (list_id, product_id)
+    values ('b0000000-0000-4000-8000-000000000021', 'a0000000-0000-4000-8000-000000000032')$$,
+  null::char(5), null,
+  'stranger group 3: putting shopper product on own list is refused'
+);
 
 -- service_role reads past RLS, so a row the stranger attached to the shopper is seen here.
 select tests.authenticate_as_service_role();
@@ -200,6 +274,22 @@ select results_eq(
         or user_id = tests.get_supabase_uid('shopper')$$,
   array['Weekly']::text[],
   'stranger group 3: shopper store and account hold only the Weekly list'
+);
+select results_eq(
+  $$select name from public.products
+     where zone_id = 'a0000000-0000-4000-8000-000000000011'
+        or user_id = tests.get_supabase_uid('shopper')
+     order by name$$,
+  array['Eggs', 'Milk']::text[],
+  'stranger group 3: shopper zone and account hold only Eggs, Milk'
+);
+select results_eq(
+  $$select id from public.list_items
+     where list_id = 'a0000000-0000-4000-8000-000000000021'
+        or product_id in ('a0000000-0000-4000-8000-000000000031', 'a0000000-0000-4000-8000-000000000032')
+        or user_id = tests.get_supabase_uid('shopper')$$,
+  array['a0000000-0000-4000-8000-000000000041']::uuid[],
+  'stranger group 3: shopper list, products and account hold only the Milk item'
 );
 select results_eq(
   $$select user_id, store_id from public.shopping_lists where id = 'b0000000-0000-4000-8000-000000000021'$$,
@@ -236,6 +326,29 @@ select results_eq(
   $$select name from public.zones order by position$$,
   array['Dairy', 'Bakery', 'Produce']::text[],
   'stranger group 4: shopper route still reads Dairy, Bakery, Produce after down'
+);
+
+select tests.authenticate_as('stranger');
+select throws_ok(
+  $$select public.add_list_item('a0000000-0000-4000-8000-000000000021', 'Peas')$$,
+  null::char(5), null,
+  'stranger group 4: add_list_item on shopper list is refused'
+);
+select throws_ok(
+  $$select public.add_list_item(
+      'b0000000-0000-4000-8000-000000000021', 'Planted',
+      p_zone_id => 'a0000000-0000-4000-8000-000000000011'
+    )$$,
+  null::char(5), null,
+  'stranger group 4: add_list_item with shopper zone is refused'
+);
+
+select tests.authenticate_as('shopper');
+select results_eq(
+  $$select p.name, i.quantity
+      from public.list_items i join public.products p on p.id = i.product_id$$,
+  $$values ('Milk'::text, '2'::text)$$,
+  'stranger group 4: shopper items still read Milk, 2'
 );
 
 select * from finish();
