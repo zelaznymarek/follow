@@ -498,11 +498,11 @@ None. No schema change. The `tests` schema exists only in the local database (dr
 
 #### Automated
 
-- [x] 5.1 `/verify` passes (Biome format and lint, `tsc --noEmit`, Jest)
-- [x] 5.2 `grep -n 'TBD — see §3 Phase 1' context/foundation/test-plan.md` returns nothing
-- [x] 5.3 `npx supabase test db` passes one final run
+- [x] 5.1 `/verify` passes (Biome format and lint, `tsc --noEmit`, Jest) — e8ded8c
+- [x] 5.2 `grep -n 'TBD — see §3 Phase 1' context/foundation/test-plan.md` returns nothing — e8ded8c
+- [x] 5.3 `npx supabase test db` passes one final run — e8ded8c
 
 #### Manual
 
-- [x] 5.4 §6.1–6.3 read alone are enough to add a new route-order database test and a new re-focus screen test
-- [x] 5.5 The app-resume gap is recorded in §6.2 with its evidence (research finding 6)
+- [x] 5.4 §6.1–6.3 read alone are enough to add a new route-order database test and a new re-focus screen test — e8ded8c
+- [x] 5.5 The app-resume gap is recorded in §6.2 with its evidence (research finding 6) — e8ded8c
