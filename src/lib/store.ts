@@ -1,7 +1,7 @@
 import type { PostgrestSingleResponse } from '@supabase/supabase-js';
 
 import type { Tables } from '@/lib/database.types';
-import { type RequestResult, run, runUnique } from '@/lib/request';
+import { type RequestResult, run, runInUse, runUnique } from '@/lib/request';
 import { getSupabase } from '@/lib/supabase';
 
 /** Longest store name; matches the database check on `stores.name`. */
@@ -126,8 +126,10 @@ export function renameZone(id: string, name: string): Promise<RequestResult<Zone
   );
 }
 
-export function deleteZone(id: string): Promise<RequestResult<void>> {
-  return runStore(
+/** Deletes a zone; the database refuses one that products use, reported as `inUse`. */
+export function deleteZone(id: string): Promise<RequestResult<void, 'inUse'>> {
+  return runInUse(
+    'store',
     'deleteZone',
     () => getSupabase().from('zones').delete().eq('id', id),
     () => undefined

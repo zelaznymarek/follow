@@ -1,10 +1,13 @@
 import type { PostgrestSingleResponse } from '@supabase/supabase-js';
 
+type ExpectedRefusal = 'duplicate' | 'inUse';
+
 /**
- * What a data-module call reports to a screen. `Extra` adds `duplicate` only for calls made with
- * `runUnique`: a unique-constraint violation the user can cause (e.g. a zone name that already exists).
+ * What a data-module call reports to a screen. `Extra` adds a refusal the user can cause: `duplicate`
+ * for calls made with `runUnique` (e.g. a zone name that already exists), `inUse` for calls made with
+ * `runInUse` (e.g. deleting a zone that products use).
  */
-export type RequestResult<T, Extra extends 'duplicate' = never> =
+export type RequestResult<T, Extra extends ExpectedRefusal = never> =
   | { ok: true; data: T }
   | { ok: false; reason: 'offline' | 'error' | Extra };
 
@@ -22,6 +25,9 @@ const ERROR = { ok: false, reason: 'error' } as const;
 /** Postgres `unique_violation`. */
 const UNIQUE_VIOLATION = '23505';
 
+/** Postgres `foreign_key_violation`. */
+const FOREIGN_KEY_VIOLATION = '23503';
+
 type Query<T> = () => PromiseLike<PostgrestSingleResponse<T>>;
 
 function timeout(ms: number): { promise: Promise<'timeout'>; cancel(): void } {
@@ -32,12 +38,12 @@ function timeout(ms: number): { promise: Promise<'timeout'>; cancel(): void } {
   return { promise, cancel: () => clearTimeout(timer) };
 }
 
-async function execute<T, U, Extra extends 'duplicate'>(
+async function execute<T, U, Extra extends ExpectedRefusal>(
   tag: string,
   action: string,
   query: Query<T>,
   map: (data: T) => U,
-  onUniqueViolation: Extra | null
+  expected: { code: string; reason: Extra } | null
 ): Promise<RequestResult<U, Extra>> {
   const limit = timeout(LOAD_TIMEOUT_MS);
   try {
@@ -46,8 +52,8 @@ async function execute<T, U, Extra extends 'duplicate'>(
       return OFFLINE;
     }
     if (response.error) {
-      if (onUniqueViolation !== null && response.error.code === UNIQUE_VIOLATION) {
-        return { ok: false, reason: onUniqueViolation };
+      if (expected !== null && response.error.code === expected.code) {
+        return { ok: false, reason: expected.reason };
       }
       console.warn(`[${tag}] ${action} failed`, response.error);
       return ERROR;
@@ -86,5 +92,18 @@ export function runUnique<T, U>(
   query: Query<T>,
   map: (data: T) => U
 ): Promise<RequestResult<U, 'duplicate'>> {
-  return execute(tag, action, query, map, 'duplicate');
+  return execute(tag, action, query, map, { code: UNIQUE_VIOLATION, reason: 'duplicate' });
+}
+
+/**
+ * `run` for deleting a row that others may still reference: a foreign-key violation (23503) is the
+ * expected `inUse` outcome and is not logged.
+ */
+export function runInUse<T, U>(
+  tag: string,
+  action: string,
+  query: Query<T>,
+  map: (data: T) => U
+): Promise<RequestResult<U, 'inUse'>> {
+  return execute(tag, action, query, map, { code: FOREIGN_KEY_VIOLATION, reason: 'inUse' });
 }

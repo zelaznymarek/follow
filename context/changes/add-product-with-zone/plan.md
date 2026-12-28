@@ -525,27 +525,27 @@ new tables can stay.
 
 #### Automated
 
-- [x] 1.1 `npx supabase db push --remote --dry-run` output lists only the new `create_products_and_list_items` migration (run by the user, output pasted)
-- [x] 1.2 `sh scripts/gen-types.sh` succeeds and `src/lib/database.types.ts` contains `products`, `list_items` and `add_list_item`
-- [x] 1.3 Type check passes: `npx tsc --noEmit`
-- [x] 1.6 Database tests pass on the local stack: `npx supabase test db`
+- [x] 1.1 `npx supabase db push --remote --dry-run` output lists only the new `create_products_and_list_items` migration (run by the user, output pasted) — 27857dc
+- [x] 1.2 `sh scripts/gen-types.sh` succeeds and `src/lib/database.types.ts` contains `products`, `list_items` and `add_list_item` — 27857dc
+- [x] 1.3 Type check passes: `npx tsc --noEmit` — 27857dc
+- [x] 1.6 Database tests pass on the local stack: `npx supabase test db` — 27857dc
 
 #### Manual
 
-- [x] 1.4 `npx supabase migration list --remote` shows the migration applied on the hosted project
-- [x] 1.5 A zone with no products can still be deleted from the Store tab (the new foreign key blocks only zones in use)
+- [x] 1.4 `npx supabase migration list --remote` shows the migration applied on the hosted project — 27857dc
+- [x] 1.5 A zone with no products can still be deleted from the Store tab (the new foreign key blocks only zones in use) — 27857dc
 
 ### Phase 2: Data modules
 
 #### Automated
 
-- [ ] 2.1 Lint passes: `npm run lint`
-- [ ] 2.2 Type check passes: `npx tsc --noEmit`
-- [ ] 2.3 Tests pass: `npm test`
+- [x] 2.1 Lint passes: `npm run lint`
+- [x] 2.2 Type check passes: `npx tsc --noEmit`
+- [x] 2.3 Tests pass: `npm test`
 
 #### Manual
 
-- [ ] 2.4 After adding a product in that zone (via SQL editor or after Phase 3), deleting the zone shows "Products use this zone, so it can't be deleted." and the zone stays
+- [x] 2.4 After adding a product in that zone (via SQL editor or after Phase 3), deleting the zone shows "Products use this zone, so it can't be deleted." and the zone stays
 
 ### Phase 3: Add products on the list screen
 

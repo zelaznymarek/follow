@@ -236,6 +236,21 @@ describe('deleteZone', () => {
     expect(argsOf('eq')).toEqual([['id', 'zone-1']]);
     expect(result).toEqual({ ok: true, data: undefined });
   });
+
+  test('a zone that products use is inUse and is not logged', async () => {
+    respond({
+      data: null,
+      error: {
+        message:
+          'update or delete on table "zones" violates foreign key constraint "products_zone_id_user_id_fkey" on table "products"',
+        code: '23503',
+      },
+      status: 409,
+    });
+
+    expect(await deleteZone('zone-1')).toEqual({ ok: false, reason: 'inUse' });
+    expect(warn).not.toHaveBeenCalled();
+  });
 });
 
 describe('moveZone', () => {

@@ -1,6 +1,6 @@
 import type { PostgrestSingleResponse } from '@supabase/supabase-js';
 
-import { LOAD_TIMEOUT_MS, run, runUnique } from '@/lib/request';
+import { LOAD_TIMEOUT_MS, run, runInUse, runUnique } from '@/lib/request';
 
 type Response = PostgrestSingleResponse<unknown>;
 
@@ -130,6 +130,54 @@ describe('run', () => {
       expect(
         await runUnique('tag', 'add', answer({ data: 2, error: null, status: 201 }), (n) => n)
       ).toEqual({ ok: true, data: 2 });
+    });
+  });
+
+  describe('runInUse', () => {
+    const IN_USE_ERROR = {
+      message: 'update or delete on table "zones" violates foreign key constraint',
+      code: '23503',
+    };
+
+    test('a foreign-key violation (23503) is inUse and is not logged', async () => {
+      const result = await runInUse(
+        'tag',
+        'delete',
+        answer({ data: null, error: IN_USE_ERROR, status: 409 }),
+        () => null
+      );
+
+      expect(result).toEqual({ ok: false, reason: 'inUse' });
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    test('a unique violation (23505) is still a logged error', async () => {
+      const error = { message: 'duplicate key value', code: '23505' };
+
+      const result = await runInUse(
+        'tag',
+        'delete',
+        answer({ data: null, error, status: 409 }),
+        () => null
+      );
+
+      expect(result).toEqual({ ok: false, reason: 'error' });
+      expect(warn).toHaveBeenCalledWith('[tag] delete failed', error);
+    });
+
+    test.each([
+      ['run', run],
+      ['runUnique', runUnique],
+    ])('%s reports a foreign-key violation as a logged error', async (_name, runner) => {
+      const result = await runner(
+        'tag',
+        'save',
+        answer({ data: null, error: IN_USE_ERROR, status: 409 }),
+        () => null
+      );
+
+      expect(result).toEqual({ ok: false, reason: 'error' });
+      expect(warn).toHaveBeenCalledWith('[tag] save failed', IN_USE_ERROR);
     });
   });
 
