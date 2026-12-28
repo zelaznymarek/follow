@@ -1,10 +1,10 @@
 ---
 change_id: testing-db-access
 title: Database access contract tests for owner access and stranger isolation
-status: impl_reviewed
+status: archived
 created: 2026-12-28
 updated: 2026-12-28
-archived_at: null
+archived_at: 2026-12-28T16:54:26Z
 ---
 
 ## Notes
