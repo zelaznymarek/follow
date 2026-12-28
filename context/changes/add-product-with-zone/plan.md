@@ -566,13 +566,13 @@ new tables can stay.
 
 #### Automated
 
-- [x] 4.1 Lint passes: `npm run lint`
-- [x] 4.2 Type check passes: `npx tsc --noEmit`
-- [x] 4.3 Tests pass, including the design-token scan: `npm test`
+- [x] 4.1 Lint passes: `npm run lint` — b7fbae9
+- [x] 4.2 Type check passes: `npx tsc --noEmit` — b7fbae9
+- [x] 4.3 Tests pass, including the design-token scan: `npm test` — b7fbae9
 
 #### Manual
 
-- [x] 4.4 On the emulator: set a quantity of `300g`, change it to `2`, clear it; each survives leaving and reopening the list
-- [x] 4.5 Remove asks for confirmation; Cancel keeps the item, Remove takes it off the list, and the product is still remembered (adding it again skips the zone step)
-- [x] 4.6 Row with a long name, a quantity and Remove fits at 390 px; kitchen-sink screenshots (desktop, mobile, dark) saved
+- [x] 4.4 On the emulator: set a quantity of `300g`, change it to `2`, clear it; each survives leaving and reopening the list — b7fbae9
+- [x] 4.5 Remove asks for confirmation; Cancel keeps the item, Remove takes it off the list, and the product is still remembered (adding it again skips the zone step) — b7fbae9
+- [x] 4.6 Row with a long name, a quantity and Remove fits at 390 px; kitchen-sink screenshots (desktop, mobile, dark) saved — b7fbae9
 - [ ] 4.7 Airplane mode on the Pixel 5 after an OTA update: add, quantity change and remove each show their offline message and change nothing
