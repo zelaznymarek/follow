@@ -451,25 +451,25 @@ None. No schema change. The `tests` schema exists only in the local database (dr
 
 #### Automated
 
-- [x] 1.1 `npx supabase test db` (local stack, run outside the sandbox with permission) passes and reports the setup and helper smoke files
-- [x] 1.2 A temporary `select ok(false, …)` in the smoke file makes `npx supabase test db` exit non-zero; removed afterwards
-- [x] 1.3 `git diff --exit-code package.json supabase/migrations` shows no change
+- [x] 1.1 `npx supabase test db` (local stack, run outside the sandbox with permission) passes and reports the setup and helper smoke files — 1504b26
+- [x] 1.2 A temporary `select ok(false, …)` in the smoke file makes `npx supabase test db` exit non-zero; removed afterwards — 1504b26
+- [x] 1.3 `git diff --exit-code package.json supabase/migrations` shows no change — 1504b26
 
 #### Manual
 
-- [x] 1.4 The helper file header names the source URL, version 0.0.6, the MIT licence and every local edit
+- [x] 1.4 The helper file header names the source URL, version 0.0.6, the MIT licence and every local edit — 1504b26
 
 ### Phase 2: Route-order database suite (Risk #1)
 
 #### Automated
 
-- [ ] 2.1 `npx supabase test db` passes with every route-order scenario reported by its description
-- [ ] 2.2 Deliberate break (local database only): `position ± 1` neighbour fails scenario 6, `count(*) + 1` append fails scenario 7; local `db reset` restores and the suite passes
-- [ ] 2.3 `git diff --exit-code supabase/migrations package.json` shows no change
+- [x] 2.1 `npx supabase test db` passes with every route-order scenario reported by its description
+- [x] 2.2 Deliberate break (local database only): `position ± 1` neighbour fails scenario 6, `count(*) + 1` append fails scenario 7; local `db reset` restores and the suite passes
+- [x] 2.3 `git diff --exit-code supabase/migrations package.json` shows no change
 
 #### Manual
 
-- [ ] 2.4 Each expected name sequence matches its scenario description when re-derived by hand
+- [x] 2.4 Each expected name sequence matches its scenario description when re-derived by hand
 
 ### Phase 3: Store re-focus after an edit (Risk #2, push → back)
 
