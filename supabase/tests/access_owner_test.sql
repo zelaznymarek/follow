@@ -8,7 +8,7 @@
 -- statements match the app's (the database fills user_id, position and the list's store_id).
 -- Refusals assert "any error" and are followed by a check that the owner's data is intact.
 begin;
-select plan(44);
+select plan(47);
 
 select tests.create_supabase_user('owner');
 select tests.authenticate_as('owner');
@@ -168,6 +168,16 @@ select results_eq(
   'setItemQuantity: update returns the new quantity'
 );
 select results_eq(
+  $$select public.set_item_mark((select id from public.list_items), 'bought', now() - interval '1 minute')$$,
+  array[true],
+  'sendItemMark: the owner can mark the item'
+);
+select results_eq(
+  $$select mark, marked_at from public.list_items$$,
+  $$values ('bought'::text, now() - interval '1 minute')$$,
+  'sendItemMark: the mark reads back with its time'
+);
+select results_eq(
   $$delete from public.list_items returning quantity$$,
   array['300g']::text[],
   'removeListItem: delete reports the removed item'
@@ -262,6 +272,11 @@ select throws_ok(
   $$select public.add_list_item(gen_random_uuid(), 'Milk')$$,
   null::char(5), null,
   'anon: add_list_item is refused'
+);
+select throws_ok(
+  $$select public.set_item_mark(gen_random_uuid(), 'bought', now())$$,
+  null::char(5), null,
+  'anon: set_item_mark is refused'
 );
 
 select tests.authenticate_as('owner');

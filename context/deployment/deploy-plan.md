@@ -234,3 +234,13 @@ Phases 1–3, roadmap F-01 `first-android-deploy`, on branch `chore/first-androi
 | Tested locally first | `npx supabase test db`: 7 files, 179 assertions, pass |
 | Applied by | the user, 2026-12-28: `db push --remote --dry-run` (listed only this migration), then `--yes`; `migration list --remote` shows it on remote |
 | Generated types | `sh scripts/gen-types.sh` → `src/lib/database.types.ts` (`products`, `list_items`, `add_list_item`) |
+
+### 2026-12-28 — S-05 `offline-marking`: migration
+
+| What | Value |
+| --- | --- |
+| Backup before the push | schema dump to `~/follow-backups/2026-12-28-pre-s05-schema.sql`, outside the repo, run by the user |
+| `20261228202017_add_list_item_marks.sql` | Columns `list_items.mark` (null, `bought` or `unavailable`) and `list_items.marked_at`, with `update (mark, marked_at)` granted to `authenticated`; function `public.set_item_mark` (security invoker), which ignores a mark older than the stored one and limits its time to `now()`, execute granted to `authenticated` only |
+| Tested locally first | `npx supabase test db`: 8 files, 208 assertions, pass |
+| Applied by | the user, 2026-12-28: `db push --remote --dry-run` (listed only this migration), then the push; `migration list --remote` shows it on remote |
+| Generated types | `DO_NOT_TRACK=1 sh scripts/gen-types.sh` → `src/lib/database.types.ts` (`mark`, `marked_at`, `set_item_mark`) |
