@@ -551,28 +551,28 @@ new tables can stay.
 
 #### Automated
 
-- [x] 3.1 Lint passes: `npm run lint`
-- [x] 3.2 Type check passes: `npx tsc --noEmit`
-- [x] 3.3 Tests pass, including the design-token scan: `npm test`
+- [x] 3.1 Lint passes: `npm run lint` — cf6b88a
+- [x] 3.2 Type check passes: `npx tsc --noEmit` — cf6b88a
+- [x] 3.3 Tests pass, including the design-token scan: `npm test` — cf6b88a
 
 #### Manual
 
-- [x] 3.4 On the web dev server and the emulator: add a new product with an existing zone, one with a new zone (it appears last on the Store tab), and a known product in a different case (no zone step, remembered zone shown)
-- [x] 3.5 Adding a product already on the list shows "<Name> is already on this list." and adds nothing
-- [x] 3.6 An account with no store sees the prompt, and "Go to Store" opens the Store tab; after naming the store and adding a zone there, the list offers that zone
-- [x] 3.7 Kitchen-sink screenshots (desktop, mobile 390 px, dark) saved in `context/changes/add-product-with-zone/screenshots/`; chips wrap at 390 px
+- [x] 3.4 On the web dev server and the emulator: add a new product with an existing zone, one with a new zone (it appears last on the Store tab), and a known product in a different case (no zone step, remembered zone shown) — cf6b88a
+- [x] 3.5 Adding a product already on the list shows "<Name> is already on this list." and adds nothing — cf6b88a
+- [x] 3.6 An account with no store sees the prompt, and "Go to Store" opens the Store tab; after naming the store and adding a zone there, the list offers that zone — cf6b88a
+- [x] 3.7 Kitchen-sink screenshots (desktop, mobile 390 px, dark) saved in `context/changes/add-product-with-zone/screenshots/`; chips wrap at 390 px — cf6b88a
 
 ### Phase 4: Edit quantity and remove
 
 #### Automated
 
-- [ ] 4.1 Lint passes: `npm run lint`
-- [ ] 4.2 Type check passes: `npx tsc --noEmit`
-- [ ] 4.3 Tests pass, including the design-token scan: `npm test`
+- [x] 4.1 Lint passes: `npm run lint`
+- [x] 4.2 Type check passes: `npx tsc --noEmit`
+- [x] 4.3 Tests pass, including the design-token scan: `npm test`
 
 #### Manual
 
-- [ ] 4.4 On the emulator: set a quantity of `300g`, change it to `2`, clear it; each survives leaving and reopening the list
-- [ ] 4.5 Remove asks for confirmation; Cancel keeps the item, Remove takes it off the list, and the product is still remembered (adding it again skips the zone step)
-- [ ] 4.6 Row with a long name, a quantity and Remove fits at 390 px; kitchen-sink screenshots (desktop, mobile, dark) saved
+- [x] 4.4 On the emulator: set a quantity of `300g`, change it to `2`, clear it; each survives leaving and reopening the list
+- [x] 4.5 Remove asks for confirmation; Cancel keeps the item, Remove takes it off the list, and the product is still remembered (adding it again skips the zone step)
+- [x] 4.6 Row with a long name, a quantity and Remove fits at 390 px; kitchen-sink screenshots (desktop, mobile, dark) saved
 - [ ] 4.7 Airplane mode on the Pixel 5 after an OTA update: add, quantity change and remove each show their offline message and change nothing

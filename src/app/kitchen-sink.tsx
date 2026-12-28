@@ -78,6 +78,16 @@ async function addNothing() {
   return { ok: true, data: 'sample' } as const;
 }
 
+async function setNoQuantity() {
+  return { ok: true, data: null } as const;
+}
+
+async function removeNothing() {
+  return null;
+}
+
+const ITEM_ACTIONS = { onSetQuantity: setNoQuantity, onRemove: removeNothing };
+
 /**
  * Dev-only page showing every state of My lists, a list's products and the shared components. Meant for web
  * screenshots: on native the nested FlatList inside this ScrollView logs a VirtualizedList warning.
@@ -118,11 +128,23 @@ function KitchenSink() {
         <View style={styles.grid}>
           <View style={styles.column}>
             <ThemedText type="smallBold">Several</ThemedText>
-            <ListItemsView items={SAMPLE_ITEMS} />
+            <ListItemsView items={SAMPLE_ITEMS} {...ITEM_ACTIONS} />
+          </View>
+          <View style={styles.column}>
+            <ThemedText type="smallBold">Editing a quantity</ThemedText>
+            <ListItemsView items={SAMPLE_ITEMS} {...ITEM_ACTIONS} initialEditingId="item-3" />
+          </View>
+          <View style={styles.column}>
+            <ThemedText type="smallBold">Row error</ThemedText>
+            <ListItemsView
+              items={SAMPLE_ITEMS}
+              {...ITEM_ACTIONS}
+              initialError={{ itemId: 'item-1', message: 'Removing needs a connection.' }}
+            />
           </View>
           <View style={styles.column}>
             <ThemedText type="smallBold">Empty</ThemedText>
-            <ListItemsView items={[]} />
+            <ListItemsView items={[]} {...ITEM_ACTIONS} />
           </View>
         </View>
 

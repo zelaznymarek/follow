@@ -12,6 +12,8 @@ export type ButtonProps = {
   loading?: boolean;
   /** The accessible name when the title alone is not enough (e.g. an arrow); defaults to the title. */
   accessibilityLabel?: string;
+  /** The current value read after the name, when `accessibilityLabel` replaces a title that shows it. */
+  accessibilityValue?: string;
   /** `primary` (accent) for the main action of a screen area; `secondary` (neutral) for helper actions. */
   variant?: 'primary' | 'secondary';
 };
@@ -22,6 +24,7 @@ export function Button({
   disabled = false,
   loading = false,
   accessibilityLabel,
+  accessibilityValue,
   variant = 'primary',
 }: ButtonProps) {
   const theme = useTheme();
@@ -33,6 +36,7 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityValue={accessibilityValue ? { text: accessibilityValue } : undefined}
       accessibilityState={{ busy: loading }}
       disabled={inactive}
       onPress={onPress}

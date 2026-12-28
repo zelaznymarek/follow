@@ -13,7 +13,7 @@ import { useListItems } from '@/hooks/use-list-items';
 import { useStore } from '@/hooks/use-store';
 import { useTheme } from '@/hooks/use-theme';
 import { confirmDelete } from '@/lib/confirm-delete';
-import { addListItem } from '@/lib/list-items';
+import { addListItem, type ListItem, removeListItem, setItemQuantity } from '@/lib/list-items';
 import { listTitle } from '@/lib/list-title';
 import type { Product } from '@/lib/products';
 import { deleteList, fetchList, type ShoppingList } from '@/lib/shopping-lists';
@@ -127,6 +127,31 @@ function ListDetails({ id }: { id: string }) {
     refreshStore();
   }
 
+  async function handleSetQuantity(item: ListItem, quantity: string) {
+    const result = await setItemQuantity(item.id, quantity);
+    if (result.ok || result.reason !== 'offline') {
+      // Also after an error: the item may have been changed or removed on another device.
+      await refreshItems();
+    }
+    return result;
+  }
+
+  async function handleRemove(item: ListItem) {
+    const confirmed = await confirmDelete({
+      title: `Remove ${item.product.name} from this list?`,
+      message: 'You can add it again later.',
+      confirmLabel: 'Remove',
+    });
+    if (!confirmed) {
+      return null;
+    }
+    const result = await removeListItem(item.id);
+    if (result.ok || result.reason !== 'offline') {
+      await refreshItems();
+    }
+    return result;
+  }
+
   /** The add form, or what stands in for it while there is no store to take zones from. */
   function renderAddProduct(knownProducts: Product[]) {
     if (store) {
@@ -205,7 +230,7 @@ function ListDetails({ id }: { id: string }) {
           {itemsState === 'loading' ? (
             <ActivityIndicator color={theme.text} accessibilityLabel="Loading list" />
           ) : null}
-          <ListItemsView items={items} />
+          <ListItemsView items={items} onSetQuantity={handleSetQuantity} onRemove={handleRemove} />
           {renderAddProduct(products)}
 
           {deleteError ? (

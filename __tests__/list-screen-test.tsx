@@ -20,6 +20,8 @@ jest.mock('@/lib/shopping-lists', () => ({
 
 const mockFetchListItems = jest.fn<Promise<RequestResult<ListItem[]>>, [string]>();
 const mockAddListItem = jest.fn<Promise<RequestResult<string, 'duplicate'>>, [NewListItem]>();
+const mockSetItemQuantity = jest.fn<Promise<RequestResult<string | null>>, [string, string]>();
+const mockRemoveListItem = jest.fn<Promise<RequestResult<void>>, [string]>();
 const mockFetchProducts = jest.fn<Promise<RequestResult<Product[]>>, []>();
 const mockFetchStore = jest.fn<Promise<RequestResult<Store | null>>, []>();
 
@@ -29,6 +31,8 @@ jest.mock('@/lib/list-items', () => ({
   QUANTITY_MAX_LENGTH: 20,
   fetchListItems: (listId: string) => mockFetchListItems(listId),
   addListItem: (item: NewListItem) => mockAddListItem(item),
+  setItemQuantity: (id: string, quantity: string) => mockSetItemQuantity(id, quantity),
+  removeListItem: (id: string) => mockRemoveListItem(id),
 }));
 
 jest.mock('@/lib/products', () => ({
@@ -76,10 +80,12 @@ async function openList() {
 }
 
 /** Answers the next confirmation dialog by pressing the button with this text. */
-function answerConfirmation(answer: 'Cancel' | 'Delete') {
-  jest.spyOn(Alert, 'alert').mockImplementationOnce((_title, _message, buttons?: AlertButton[]) => {
-    buttons?.find((button) => button.text === answer)?.onPress?.();
-  });
+function answerConfirmation(answer: 'Cancel' | 'Delete' | 'Remove') {
+  return jest
+    .spyOn(Alert, 'alert')
+    .mockImplementationOnce((_title, _message, buttons?: AlertButton[]) => {
+      buttons?.find((button) => button.text === answer)?.onPress?.();
+    });
 }
 
 beforeEach(() => {
@@ -90,6 +96,8 @@ beforeEach(() => {
   mockDeleteList.mockResolvedValue({ ok: true, data: null });
   mockFetchListItems.mockReset().mockResolvedValue({ ok: true, data: [] });
   mockAddListItem.mockReset().mockResolvedValue({ ok: true, data: 'item-new' });
+  mockSetItemQuantity.mockReset().mockResolvedValue({ ok: true, data: null });
+  mockRemoveListItem.mockReset().mockResolvedValue({ ok: true, data: undefined });
   mockFetchProducts.mockReset().mockResolvedValue({ ok: true, data: [MILK] });
   mockFetchStore.mockReset().mockResolvedValue({ ok: true, data: STORE });
 });
@@ -349,5 +357,118 @@ describe('<ListScreen /> store states', () => {
 
     expect(await screen.findByLabelText('Product')).toBeOnTheScreen();
     expect(mockFetchStore).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('<ListScreen /> changing a quantity', () => {
+  beforeEach(() => {
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK_ITEM, BREAD_ITEM] });
+  });
+
+  test('a quantity can be set on an item without one, and the row shows it', async () => {
+    await openList();
+    const user = userEvent.setup();
+
+    await user.press(await screen.findByRole('button', { name: 'Quantity for Bread' }));
+    await user.type(screen.getByLabelText('Quantity for Bread'), '300g');
+    mockFetchListItems.mockResolvedValue({
+      ok: true,
+      data: [MILK_ITEM, { ...BREAD_ITEM, quantity: '300g' }],
+    });
+    await user.press(screen.getByRole('button', { name: 'Save' }));
+
+    expect(mockSetItemQuantity).toHaveBeenCalledTimes(1);
+    expect(mockSetItemQuantity).toHaveBeenCalledWith('item-2', '300g');
+    expect(await screen.findByText('300g')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeOnTheScreen();
+  });
+
+  test('editing starts from the current quantity, and saving a blank one clears it', async () => {
+    await openList();
+    const user = userEvent.setup();
+
+    await user.press(await screen.findByRole('button', { name: 'Quantity for Milk' }));
+    expect(screen.getByLabelText('Quantity for Milk')).toHaveDisplayValue('2');
+    await user.clear(screen.getByLabelText('Quantity for Milk'));
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [{ ...MILK_ITEM, quantity: null }] });
+    await user.press(screen.getByRole('button', { name: 'Save' }));
+
+    expect(mockSetItemQuantity).toHaveBeenCalledWith('item-1', '');
+    expect(await screen.findByText('Add quantity')).toBeOnTheScreen();
+    expect(screen.queryByText('2')).not.toBeOnTheScreen();
+  });
+
+  test('one row is edited at a time, and Cancel saves nothing', async () => {
+    await openList();
+    const user = userEvent.setup();
+
+    await user.press(await screen.findByRole('button', { name: 'Quantity for Milk' }));
+    await user.press(screen.getByRole('button', { name: 'Quantity for Bread' }));
+    expect(screen.getAllByRole('button', { name: 'Save' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Quantity for Milk' })).toBeOnTheScreen();
+
+    await user.type(screen.getByLabelText('Quantity for Bread'), '5');
+    await user.press(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.getByRole('button', { name: 'Quantity for Bread' })).toBeOnTheScreen();
+    expect(screen.queryByText('5')).not.toBeOnTheScreen();
+    expect(mockSetItemQuantity).not.toHaveBeenCalled();
+  });
+
+  test('offline it says a connection is needed and keeps what was typed', async () => {
+    mockSetItemQuantity.mockResolvedValue({ ok: false, reason: 'offline' });
+    await openList();
+    const user = userEvent.setup();
+
+    await user.press(await screen.findByRole('button', { name: 'Quantity for Bread' }));
+    await user.type(screen.getByLabelText('Quantity for Bread'), '5');
+    await user.press(screen.getByRole('button', { name: 'Save' }));
+
+    await screen.findByText('Changing the quantity needs a connection.');
+    expectAssertiveAlert('Changing the quantity needs a connection.');
+    expect(screen.getByLabelText('Quantity for Bread')).toHaveDisplayValue('5');
+  });
+});
+
+describe('<ListScreen /> removing a product', () => {
+  beforeEach(() => {
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK_ITEM, BREAD_ITEM] });
+  });
+
+  test('Remove asks first: Cancel keeps the item, confirming takes it off the list', async () => {
+    await openList();
+    const user = userEvent.setup();
+
+    const alert = answerConfirmation('Cancel');
+    await user.press(await screen.findByRole('button', { name: 'Remove Milk' }));
+    expect(alert).toHaveBeenCalledWith(
+      'Remove Milk from this list?',
+      'You can add it again later.',
+      expect.anything(),
+      expect.anything()
+    );
+    expect(mockRemoveListItem).not.toHaveBeenCalled();
+    expect(screen.getByText('Milk')).toBeOnTheScreen();
+
+    answerConfirmation('Remove');
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [BREAD_ITEM] });
+    await user.press(screen.getByRole('button', { name: 'Remove Milk' }));
+
+    expect(mockRemoveListItem).toHaveBeenCalledTimes(1);
+    expect(mockRemoveListItem).toHaveBeenCalledWith('item-1');
+    expect(screen.queryByText('Milk')).not.toBeOnTheScreen();
+    expect(screen.getByText('Bread')).toBeOnTheScreen();
+  });
+
+  test('offline it says a connection is needed and the item stays', async () => {
+    mockRemoveListItem.mockResolvedValue({ ok: false, reason: 'offline' });
+    await openList();
+
+    answerConfirmation('Remove');
+    await userEvent.setup().press(await screen.findByRole('button', { name: 'Remove Milk' }));
+
+    await screen.findByText('Removing needs a connection.');
+    expectAssertiveAlert('Removing needs a connection.');
+    expect(screen.getByText('Milk')).toBeOnTheScreen();
   });
 });
