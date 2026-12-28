@@ -457,9 +457,9 @@ None. No migration is added or changed. Breaks are applied inside the test trans
 
 #### Automated
 
-- [x] 4.1 `npx supabase test db` still passes
-- [x] 4.2 `git diff --stat` for this phase touches only `context/foundation/test-plan.md`
+- [x] 4.1 `npx supabase test db` still passes — cf9ba63
+- [x] 4.2 `git diff --stat` for this phase touches only `context/foundation/test-plan.md` — cf9ba63
 
 #### Manual
 
-- [x] 4.3 A reader can add a new table's access scenarios from §6.3 alone
+- [x] 4.3 A reader can add a new table's access scenarios from §6.3 alone — cf9ba63

@@ -1,7 +1,7 @@
 ---
 change_id: testing-db-access
 title: Database access contract tests for owner access and stranger isolation
-status: implementing
+status: implemented
 created: 2026-12-28
 updated: 2026-12-28
 archived_at: null
