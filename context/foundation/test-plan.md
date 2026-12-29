@@ -150,6 +150,7 @@ Freshness is a client concern: `useStore` reloads when its screen gains focus. C
 - The tab-switch test is automated (this change's Phase 4 found it feasible under Jest); the manual fallback was not needed.
 - Don't: mount the screen fresh with new data; stub the screen you return to; mock `useStore`; write an app-resume test (see Known gap).
 - Prove the test can fail: replace `useFocusEffect(useCallback(() => { load(); }, [load]))` in `src/hooks/use-store.ts` with a mount-only `useEffect`. Every refocus test must go red on the stale route. Revert.
+- From sign-in to loaded data: copy `__tests__/new-device-restore-test.tsx`. It renders `./src/app` with the real session provider, hooks, data modules and Supabase client, and fakes only `fetch` and `localStorage`. Use it when the question is what a user sees after signing in; for one screen, mock its data module as above. The fake server does not sort, so assert the requested order too.
 - **Known gap (separate change):** app resume, and edits made on another device while the Store tab stays focused, do not reload the route. `useStore` reloads on focus only (`src/hooks/use-store.ts`), and the only `AppState` listener in `src/` toggles token refresh (`src/lib/supabase.ts`). The old route stays until the user switches tab and back, or restarts. This is missing behaviour, not a regression: a test would fail against current code. Fix and test it in its own change. Evidence: `context/changes/testing-route-order-integrity/research.md`, finding 6.
 
 ### 6.3 Adding a database test for a new table or function
@@ -179,6 +180,7 @@ Database tests run with pgTAP against the local Supabase stack only. Examples:
   rollback;
   ```
 
+- Data that must survive a new session: `supabase/tests/new_device_restore_test.sql` saves as one user, calls `tests.clear_authentication()`, signs the same user in again and reads the data back.
 - CI wiring is §3 Phase 5.
 
 **Access contract: every migration that adds a table or a callable function ships with this.**

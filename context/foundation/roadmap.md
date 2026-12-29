@@ -50,7 +50,7 @@ A household shopper arrives at the store with a list written in arbitrary order,
 | S-05 | offline-marking        | swipe to mark bought/unavailable, undo, and keep marking with no connection          | S-04          | US-03, FR-018, FR-019, FR-023, FR-026, NFR: offline        | done     |
 | S-06 | route-ordered-list     | see the list grouped under zone headings in route order, fast                        | S-04          | US-01, FR-015, NFR: list opens < 1 s                       | done     |
 | S-07 | product-memory-search  | find a remembered product by part of its name; change a product's zone               | S-04          | FR-014, FR-022                                             | done |
-| S-08 | new-device-restore     | sign in on a new device and find store, zones, order and remembered products         | S-03, S-04    | FR-025                                                     | proposed |
+| S-08 | new-device-restore     | sign in on a new device and find store, zones, order and remembered products         | S-03, S-04    | FR-025                                                     | in-progress |
 
 ## Streams
 
@@ -203,7 +203,7 @@ Foundations below assume these are present and do NOT re-scaffold them.
 - **Unknowns:**
   - Does "lists are not restored" mean lists must not appear on a new device, or only that restoring them is not required? — Owner: user. Block: no. Resolved in S-02 (2026-11-20): lists stored in the account appear on a new device; FR-025 means restoring lists is not required.
 - **Risk:** Mostly proves nothing the user built lives only on the old phone; if S-05 lands first, its on-device copy must not become the source of truth for store, zones or remembered products.
-- **Status:** proposed
+- **Status:** in-progress
 
 ## Backlog Handoff
 
