@@ -49,7 +49,7 @@ A household shopper arrives at the store with a list written in arbitrary order,
 | S-04 | add-product-with-zone  | add a product to a list, giving it a zone the first time; remove a product           | S-02, S-03    | US-02, FR-010, FR-011, FR-012, FR-013, FR-020, FR-024      | done     |
 | S-05 | offline-marking        | swipe to mark bought/unavailable, undo, and keep marking with no connection          | S-04          | US-03, FR-018, FR-019, FR-023, FR-026, NFR: offline        | done     |
 | S-06 | route-ordered-list     | see the list grouped under zone headings in route order, fast                        | S-04          | US-01, FR-015, NFR: list opens < 1 s                       | done     |
-| S-07 | product-memory-search  | find a remembered product by part of its name; change a product's zone               | S-04          | FR-014, FR-022                                             | planning |
+| S-07 | product-memory-search  | find a remembered product by part of its name; change a product's zone               | S-04          | FR-014, FR-022                                             | done |
 | S-08 | new-device-restore     | sign in on a new device and find store, zones, order and remembered products         | S-03, S-04    | FR-025                                                     | proposed |
 
 ## Streams
@@ -190,7 +190,7 @@ Foundations below assume these are present and do NOT re-scaffold them.
 - **Blockers:** —
 - **Unknowns:** —
 - **Risk:** Makes the second and third lists fast (secondary success criterion) and is the main relief for the mandatory-zone friction; changing a zone must re-sort open lists without losing any item.
-- **Status:** planning
+- **Status:** done
 
 ### S-08: Restore on a new device
 
@@ -261,7 +261,5 @@ This table is the clean handoff to Jira/Linear or any MCP-backed backlog. Includ
 - **S-03: user can name their store, define its zones, and change the zones' order in a view that shows zone names only.** — Archived 2026-11-21 → `context/archive/2026-11-21-store-and-zones/`. Lesson: —.
 - **S-04: user can add a product to a list by name, choosing an existing zone or creating a new one inline the first time the product appears (a new zone goes to the end of the route), and can remove a product from a list.** — Archived 2026-12-28 → `context/archive/2026-11-22-add-product-with-zone/`. Lesson: —.
 - **S-06: user can open a list and see every item grouped under zone-name headings in the store's route order, within one second in the typical case.** — Archived 2026-12-29 → `context/archive/2026-12-29-route-ordered-list/`. Lesson: —.
-<<<<<<< HEAD
 - **S-05: user can swipe a row right to mark it bought (green) or left to mark it unavailable (red), undo either mark, and keep reading and marking an open list with no connection; marks reach the account once connectivity returns, including after the app is closed and reopened.** — Archived 2026-12-29 → `context/archive/2026-12-28-offline-marking/`. Lesson: —.
-=======
->>>>>>> 7ffe5cb (chore(archive): close route-ordered-list)
+- **S-07: user can find a previously used product by typing part of its name and add it with its remembered zone, and can change a product's zone assignment later.** — Archived 2026-12-29 → `context/archive/2026-12-29-product-memory-search/`. Lesson: —.
