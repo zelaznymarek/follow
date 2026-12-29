@@ -10,7 +10,8 @@ export type ListItem = {
   id: string;
   quantity: string | null;
   product: { id: string; name: string };
-  zone: { id: string; name: string };
+  /** `position` is the zone's place on the route; copies saved by earlier versions do not have it. */
+  zone: { id: string; name: string; position?: number };
   mark: Mark;
   /** When the mark was last changed, an undo included; `null` when the item was never marked. */
   markedAt: string | null;
@@ -23,11 +24,12 @@ export type NewListItem = { listId: string; name: string; quantity: string; zone
 
 type ListItemRow = Pick<Tables<'list_items'>, 'id' | 'quantity' | 'mark' | 'marked_at'> & {
   products: Pick<Tables<'products'>, 'id' | 'name'> & {
-    zones: Pick<Tables<'zones'>, 'id' | 'name'>;
+    zones: Pick<Tables<'zones'>, 'id' | 'name' | 'position'>;
   };
 };
 
-const LIST_ITEM_COLUMNS = 'id, quantity, mark, marked_at, products(id, name, zones(id, name))';
+const LIST_ITEM_COLUMNS =
+  'id, quantity, mark, marked_at, products(id, name, zones(id, name, position))';
 
 function toListItem(row: ListItemRow): ListItem {
   const { zones: zone, ...product } = row.products;

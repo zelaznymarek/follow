@@ -82,6 +82,43 @@ test('the v1 format still loads', () => {
   ]);
 });
 
+describe('the route position of a zone', () => {
+  const DAIRY = { id: 'zone-1', name: 'Dairy', position: 3 };
+
+  test('stays in the copy when a mark is delivered or an item removed', () => {
+    saved.saveOpenedList('user-1', {
+      list: PARTY,
+      items: [
+        { ...MILK, zone: DAIRY },
+        { ...BREAD, zone: DAIRY },
+      ],
+    });
+    restart();
+
+    saved.saveDeliveredMark('user-1', {
+      itemId: 'milk',
+      listId: 'party',
+      mark: 'bought',
+      markedAt: '2026-12-28T12:00:00.000Z',
+    });
+    saved.removeSavedItem('user-1', 'party', 'bread');
+
+    expect(saved.readOpenedList('user-1', 'party')?.items).toEqual([
+      { ...MILK, zone: DAIRY, mark: 'bought', markedAt: '2026-12-28T12:00:00.000Z' },
+    ]);
+  });
+
+  test('is refused when it is not a number', () => {
+    const zone = { ...DAIRY, position: '3' };
+    storage.set(
+      'follow:v1:user-1:opened-list:party',
+      JSON.stringify({ list: PARTY, items: [{ ...MILK, zone }] })
+    );
+
+    expect(saved.readOpenedList('user-1', 'party')).toBeNull();
+  });
+});
+
 test('without a user id nothing is saved', () => {
   expect(saved.saveMyLists(null, [PARTY], [])).toEqual([PARTY]);
   saved.saveOpenedList(null, { list: PARTY, items: [MILK] });
