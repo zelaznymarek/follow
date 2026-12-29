@@ -570,33 +570,33 @@ branch, so S-04 must reach `main` before the S-05 PR.
 
 #### Automated
 
-- [x] 3.1 Lint passes: `npm run lint` — 53fc4d7
-- [x] 3.2 Type check passes: `npx tsc --noEmit` — 53fc4d7
-- [x] 3.3 Tests pass, including the design-token scan: `npm test` — 53fc4d7
+- [x] 3.1 Lint passes: `npm run lint` — 451900b
+- [x] 3.2 Type check passes: `npx tsc --noEmit` — 451900b
+- [x] 3.3 Tests pass, including the design-token scan: `npm test` — 451900b
 
 #### Manual
 
-- [x] 3.4 On the emulator: open a list online, turn on airplane mode, close and reopen the app; My lists and that list open with the offline line, and Retry loads after reconnecting — 53fc4d7
-- [x] 3.5 A list never opened on the device shows its own message offline — 53fc4d7
-- [x] 3.6 Signing in with a second account on the same device shows none of the first account's lists — 53fc4d7
-- [x] 3.7 Kitchen-sink screenshots (desktop, mobile 390 px, dark) of the new states saved in `context/changes/offline-marking/screenshots/` — 53fc4d7
+- [x] 3.4 On the emulator: open a list online, turn on airplane mode, close and reopen the app; My lists and that list open with the offline line, and Retry loads after reconnecting — 451900b
+- [x] 3.5 A list never opened on the device shows its own message offline — 451900b
+- [x] 3.6 Signing in with a second account on the same device shows none of the first account's lists — 451900b
+- [x] 3.7 Kitchen-sink screenshots (desktop, mobile 390 px, dark) of the new states saved in `context/changes/offline-marking/screenshots/` — 451900b
 
 ### Phase 4: Marking
 
 #### Automated
 
-- [x] 4.1 Lint passes: `npm run lint`
-- [x] 4.2 Type check passes: `npx tsc --noEmit`
-- [x] 4.3 Tests pass, including the design-token scan: `npm test`
-- [x] 4.4 `package.json` and `app.json` are unchanged from the start of the change, so the update reaches the installed app
+- [x] 4.1 Lint passes: `npm run lint` — 451900b
+- [x] 4.2 Type check passes: `npx tsc --noEmit` — 451900b
+- [x] 4.3 Tests pass, including the design-token scan: `npm test` — 451900b
+- [x] 4.4 `package.json` and `app.json` are unchanged from the start of the change, so the update reaches the installed app — 451900b
 
 #### Manual
 
-- [x] 4.5 On the emulator: right marks bought, left clears it, left again marks unavailable; vertical scrolling, the quantity button and Remove still work
-- [x] 4.6 On the web dev server: the buttons mark and clear with mouse and keyboard
-- [ ] 4.7 With TalkBack on the Pixel 5: the mark is read out, and all marking actions work
-- [ ] 4.8 On the Pixel 5 after an OTA update: mark items in airplane mode, close the app, reopen it still offline (marks are there), reconnect, and see the marks on another device or web
-- [ ] 4.9 On the Pixel 5: a mark made offline more than an hour earlier, so the token has expired, still arrives after reconnecting
-- [ ] 4.10 On the Pixel 5: swipes near the screen edge do not trigger Android's back gesture in normal use
-- [ ] 4.11 With two devices: the later swipe stays after the offline device reconnects
-- [x] 4.12 Kitchen-sink screenshots (desktop, mobile 390 px, dark) of the marked rows saved in `context/changes/offline-marking/screenshots/`
+- [x] 4.5 On the emulator: right marks bought, left clears it, left again marks unavailable; vertical scrolling, the quantity button and Remove still work — 451900b
+- [x] 4.6 On the web dev server: the buttons mark and clear with mouse and keyboard — 451900b
+- [x] 4.7 With TalkBack on the Pixel 5: the mark is read out, and all marking actions work — 451900b
+- [x] 4.8 On the Pixel 5 after an OTA update: mark items in airplane mode, close the app, reopen it still offline (marks are there), reconnect, and see the marks on another device or web — 451900b
+- [x] 4.9 On the Pixel 5: a mark made offline more than an hour earlier, so the token has expired, still arrives after reconnecting — 451900b
+- [x] 4.10 On the Pixel 5: swipes near the screen edge do not trigger Android's back gesture in normal use — 451900b
+- [x] 4.11 With two devices: the later swipe stays after the offline device reconnects — 451900b
+- [x] 4.12 Kitchen-sink screenshots (desktop, mobile 390 px, dark) of the marked rows saved in `context/changes/offline-marking/screenshots/` — 451900b
