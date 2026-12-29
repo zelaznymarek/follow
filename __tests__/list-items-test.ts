@@ -65,7 +65,7 @@ afterEach(() => {
 });
 
 describe('fetchListItems', () => {
-  test('loads the items of one list in the order added, each with its product, zone and mark', async () => {
+  test('loads the items of one list in the order added, each with its product, zone, route position and mark', async () => {
     respond({
       data: [
         {
@@ -73,14 +73,22 @@ describe('fetchListItems', () => {
           quantity: '2',
           mark: 'bought',
           marked_at: '2026-12-28T12:00:00.123456+00:00',
-          products: { id: 'product-1', name: 'Milk', zones: { id: 'zone-1', name: 'Dairy' } },
+          products: {
+            id: 'product-1',
+            name: 'Milk',
+            zones: { id: 'zone-1', name: 'Dairy', position: 3 },
+          },
         },
         {
           id: 'item-2',
           quantity: null,
           mark: 'a mark from a newer version',
           marked_at: null,
-          products: { id: 'product-2', name: 'Bread', zones: { id: 'zone-2', name: 'Bakery' } },
+          products: {
+            id: 'product-2',
+            name: 'Bread',
+            zones: { id: 'zone-2', name: 'Bakery', position: 1 },
+          },
         },
       ],
       error: null,
@@ -91,7 +99,7 @@ describe('fetchListItems', () => {
 
     expect(mockFrom).toHaveBeenCalledWith('list_items');
     expect(argsOf('select')).toEqual([
-      ['id, quantity, mark, marked_at, products(id, name, zones(id, name))'],
+      ['id, quantity, mark, marked_at, products(id, name, zones(id, name, position))'],
     ]);
     expect(argsOf('eq')).toEqual([['list_id', 'list-1']]);
     expect(argsOf('order')).toEqual([['created_at'], ['id']]);
@@ -103,7 +111,7 @@ describe('fetchListItems', () => {
           id: 'item-1',
           quantity: '2',
           product: { id: 'product-1', name: 'Milk' },
-          zone: { id: 'zone-1', name: 'Dairy' },
+          zone: { id: 'zone-1', name: 'Dairy', position: 3 },
           mark: 'bought',
           markedAt: '2026-12-28T12:00:00.123456+00:00',
         },
@@ -111,7 +119,7 @@ describe('fetchListItems', () => {
           id: 'item-2',
           quantity: null,
           product: { id: 'product-2', name: 'Bread' },
-          zone: { id: 'zone-2', name: 'Bakery' },
+          zone: { id: 'zone-2', name: 'Bakery', position: 1 },
           mark: null,
           markedAt: null,
         },

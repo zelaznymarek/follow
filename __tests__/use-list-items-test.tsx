@@ -4,6 +4,7 @@ import { useEffect as mockUseEffect } from 'react';
 import { useListItems } from '@/hooks/use-list-items';
 import type { ListItem } from '@/lib/list-items';
 import { sendWaitingMarks } from '@/lib/mark-sender';
+import type { Product } from '@/lib/products';
 import type { RequestResult } from '@/lib/request';
 import { readOpenedList } from '@/lib/saved-lists';
 import { type Mark, readWaitingMarks, setWaitingMark } from '@/lib/waiting-marks';
@@ -11,6 +12,7 @@ import { type Mark, readWaitingMarks, setWaitingMark } from '@/lib/waiting-marks
 // The marks are not shown on the screen yet, so what the screen gets is tested here.
 
 const mockFetchListItems = jest.fn<Promise<RequestResult<ListItem[]>>, []>();
+const mockFetchProducts = jest.fn<Promise<RequestResult<Product[]>>, []>();
 const mockSendItemMark = jest.fn<Promise<RequestResult<boolean>>, []>();
 
 jest.mock('expo-router', () => ({
@@ -30,7 +32,7 @@ jest.mock('@/lib/list-items', () => ({
 }));
 
 jest.mock('@/lib/products', () => ({
-  fetchProducts: async () => ({ ok: true, data: [] }),
+  fetchProducts: () => mockFetchProducts(),
 }));
 
 const LIST = { id: 'list-1', name: 'Weekend', createdAt: '2026-11-20T12:00:00Z' };
@@ -47,6 +49,17 @@ const storage = new Map<string, string>();
 
 function mark(value: Mark) {
   return setWaitingMark('user-1', { itemId: 'milk', listId: 'list-1', mark: value });
+}
+
+/** Makes the next loads of `fetch` wait until the returned function answers them. */
+function hold<T>(fetch: jest.Mock<Promise<RequestResult<T>>, []>) {
+  let answer: (result: RequestResult<T>) => void = () => {};
+  fetch.mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve;
+    })
+  );
+  return (result: RequestResult<T>) => answer(result);
 }
 
 /** Renders the hook and records every mark the row had, so a flash of an old one is seen. */
@@ -76,6 +89,7 @@ beforeEach(() => {
     },
   });
   mockFetchListItems.mockReset().mockResolvedValue({ ok: true, data: [MILK] });
+  mockFetchProducts.mockReset().mockResolvedValue({ ok: true, data: [] });
   mockSendItemMark.mockReset().mockResolvedValue({ ok: true, data: true });
 });
 
@@ -115,6 +129,70 @@ test('a delivered mark stays on the row and in the copy, with its time', async (
   expect(new Set(shown)).toEqual(new Set(['bought']));
   expect(result.current.items).toEqual([{ ...MILK, mark: 'bought', markedAt }]);
   expect(readOpenedList('user-1', 'list-1')?.items).toEqual(result.current.items);
+});
+
+describe('products that answer after the items', () => {
+  test('do not hold back the items or their saved copy', async () => {
+    const answerProducts = hold(mockFetchProducts);
+    const { result } = await renderItems();
+
+    expect(result.current).toMatchObject({ state: 'ready', items: [MILK], products: null });
+    expect(readOpenedList('user-1', 'list-1')?.items).toEqual([MILK]);
+
+    await act(async () => answerProducts({ ok: false, reason: 'offline' }));
+    expect(result.current).toMatchObject({ state: 'offline', items: [MILK], products: null });
+  });
+
+  test('are still waited for by refresh', async () => {
+    const { result } = await renderItems();
+    const answerProducts = hold(mockFetchProducts);
+    const settled = jest.fn();
+
+    await act(async () => void result.current.refresh().then(settled));
+    expect(settled).not.toHaveBeenCalled();
+
+    await act(async () => answerProducts({ ok: true, data: [] }));
+    expect(settled).toHaveBeenCalledTimes(1);
+  });
+
+  test('keep their failure in place during a background reload', async () => {
+    mockFetchProducts.mockResolvedValue({ ok: false, reason: 'error' });
+    const { result } = await renderItems();
+    await waitFor(() => expect(result.current.state).toBe('error'));
+    const answerProducts = hold(mockFetchProducts);
+    const newer = { ...MILK, quantity: '2' };
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [newer] });
+
+    await act(async () => void result.current.refresh());
+    expect(result.current).toMatchObject({ state: 'error', items: [newer] });
+
+    await act(async () => answerProducts({ ok: true, data: [] }));
+    expect(result.current.state).toBe('ready');
+  });
+
+  test('do not undo marks delivered before or after the items arrived', async () => {
+    const { result } = await renderItems();
+    const answerItems = hold(mockFetchListItems);
+    const answerProducts = hold(mockFetchProducts);
+    let markedAt = '';
+
+    await act(async () => {
+      result.current.refresh();
+      markedAt = mark('bought').markedAt;
+      await sendWaitingMarks('user-1');
+    });
+    await act(async () => answerItems({ ok: true, data: [{ ...MILK, quantity: '2' }] }));
+    expect(result.current.items).toEqual([{ ...MILK, quantity: '2', mark: 'bought', markedAt }]);
+
+    await act(async () => {
+      mark('unavailable');
+      await sendWaitingMarks('user-1');
+    });
+    await act(async () => answerProducts({ ok: true, data: [] }));
+    expect(readWaitingMarks('user-1')).toEqual([]);
+    expect(result.current.items?.[0]).toMatchObject({ quantity: '2', mark: 'unavailable' });
+    expect(readOpenedList('user-1', 'list-1')?.items).toEqual(result.current.items);
+  });
 });
 
 describe('a load that a mark was delivered during', () => {

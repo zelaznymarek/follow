@@ -18,7 +18,10 @@ export type ListItemsValue = {
    * `null` without either. Like `products`, they are kept during `reload()` and after a failed load.
    */
   items: ListItem[] | null;
-  /** The user's remembered products, loaded together with the items; `null` until they loaded once. */
+  /**
+   * The user's remembered products; `null` until they loaded once. Requested together with the items, but
+   * they may answer later: `state` can be `ready` while they are still `null`.
+   */
   products: Product[] | null;
   /** Loads again behind the spinner (Retry). */
   reload(): void;
@@ -56,27 +59,37 @@ export function useListItems(
     latestRequest.current += 1;
     const request = latestRequest.current;
 
-    // The answer may have been read before a mark that is delivered during the load, and that mark no
-    // longer waits when the answer arrives.
-    const delivered: WaitingMark[] = [];
-    const stopCollecting = subscribeDelivered((owner, mark) => {
-      if (owner === userId) {
-        delivered.push(mark);
+    async function loadItems() {
+      // The answer may have been read before a mark that is delivered during the load, and that mark no
+      // longer waits when the answer arrives.
+      const delivered: WaitingMark[] = [];
+      const stopCollecting = subscribeDelivered((owner, mark) => {
+        if (owner === userId) {
+          delivered.push(mark);
+        }
+      });
+      const result = await confirmSession(userId, await fetchListItems(listId));
+      // No `await` from here until the rows are set: a mark delivered in between would be lost.
+      stopCollecting();
+      if (request === latestRequest.current && result.ok) {
+        setRows({ items: applyMarks(result.data, delivered), loaded: true });
+        // Only ends the spinner. The message of an earlier failure stays until the products answer too.
+        setState((current) => (current === 'loading' ? 'ready' : current));
       }
-    });
-    const answers = await Promise.all([fetchListItems(listId), fetchProducts()]);
-    const itemsResult = await confirmSession(userId, answers[0]);
-    const productsResult = await confirmSession(userId, answers[1]);
-    stopCollecting();
+      return result;
+    }
 
+    async function loadProducts() {
+      const result = await confirmSession(userId, await fetchProducts());
+      if (request === latestRequest.current && result.ok) {
+        setProducts(result.data);
+      }
+      return result;
+    }
+
+    const [itemsResult, productsResult] = await Promise.all([loadItems(), loadProducts()]);
     if (request !== latestRequest.current) {
       return; // A newer load started meanwhile; its result wins.
-    }
-    if (itemsResult.ok) {
-      setRows({ items: applyMarks(itemsResult.data, delivered), loaded: true });
-    }
-    if (productsResult.ok) {
-      setProducts(productsResult.data);
     }
     if (!itemsResult.ok) {
       setState(itemsResult.reason);

@@ -256,3 +256,13 @@ Phases 1–3, roadmap F-01 `first-android-deploy`, on branch `chore/first-androi
 #### Deviations
 
 - **EAS uploads in the sandbox.** `eas update` now uploads to `storage.googleapis.com` and `update-assets-upload-us-central1-production.storage.googleapis.com`; with either blocked it fails and publishes nothing.
+
+### 2026-12-29 — S-06 `route-ordered-list`: OTA rollout
+
+| What | Value |
+| --- | --- |
+| OTA update | branch `preview`, group `e17e154c-e0f2-4b22-a465-d7991a0c6864`, Android update ID `01a2c1d2-27e7-76b2-a5f1-7f1add8b3a45`, message "S-06 route-ordered list", android only, runtime `7c659defc2f12bd944574fbecaffd57cb2956734` (a local `expo-updates fingerprint:generate --platform android` matched before publishing), commit `298923b`; no new build |
+| Checked before publishing | `/verify` (351 tests); the kitchen sink in light and dark mode, and reordering zones on the web dev server |
+| Devices verified (by the user, 2026-12-29) | Pixel 5 over OTA: in airplane mode a list saved by the previous version opens with every item under a zone heading; headings follow the Store tab's route, also after reordering zones; a list opened after the update keeps route order offline, and marks survive closing the app; TalkBack announces the headings and reads the zone in each row |
+| First-open times, touch to grouped items | Pixel 5, five lists of 20 items: 0.73, 0.57, 0.54, 0.51 and 0.66 s; median **0.57 s** (target under one second). Counted from the first frame with the touch dot, in a screen recording read frame by frame |
+| Reopening times | Two of the same lists: 0.46 and 0.42 s |

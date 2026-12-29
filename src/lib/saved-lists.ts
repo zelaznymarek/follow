@@ -42,6 +42,11 @@ function isNamed(value: unknown): value is { id: string; name: string } {
   );
 }
 
+/** The position is optional: copies saved before the route order was loaded do not have it. */
+function isZone(value: unknown): value is ListItem['zone'] {
+  return isNamed(value) && (!('position' in value) || typeof value.position === 'number');
+}
+
 function isShoppingList(value: unknown): value is ShoppingList {
   return (
     typeof value === 'object' &&
@@ -72,7 +77,7 @@ function isListItem(value: unknown): value is ListItem {
     typeof value.id === 'string' &&
     (value.quantity === null || typeof value.quantity === 'string') &&
     isNamed(value.product) &&
-    isNamed(value.zone) &&
+    isZone(value.zone) &&
     isMark(value.mark) &&
     (value.markedAt === null || isTime(value.markedAt))
   );
