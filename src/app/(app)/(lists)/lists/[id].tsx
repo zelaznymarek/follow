@@ -148,12 +148,13 @@ function ListDetails({ userId, id }: { userId: string | null; id: string }) {
         : null;
 
   /** The add form, or what stands in for it while there are no products or no store to take zones from. */
-  function renderAddProduct() {
+  function renderAddProduct(listed: ListItem[]) {
     if (store && products) {
       return (
         <AddProductForm
           products={products}
           zones={store.zones}
+          listedProductIds={listed.map(({ product }) => product.id)}
           onAdd={(input) => addListItem({ listId: id, ...input })}
           onAdded={handleAdded}
         />
@@ -234,7 +235,7 @@ function ListDetails({ userId, id }: { userId: string | null; id: string }) {
             onSetQuantity={handleSetQuantity}
             onRemove={handleRemove}
           />
-          {renderAddProduct()}
+          {renderAddProduct(items)}
 
           {deleteError ? (
             <ThemedText

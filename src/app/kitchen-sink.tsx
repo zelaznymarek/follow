@@ -45,7 +45,15 @@ const SAMPLE_ZONES: Zone[] = [
   'Household',
 ].map((name, index) => ({ id: `zone-${index + 1}`, name, position: index + 1 }));
 
-const SAMPLE_PRODUCTS: Product[] = [{ id: 'product-1', name: 'Milk', zoneId: 'zone-3' }];
+const SAMPLE_PRODUCTS: Product[] = [
+  { id: 'product-3', name: 'Cherry tomatoes on the vine from the local farm', zoneId: 'zone-1' },
+  { id: 'product-6', name: 'Chives', zoneId: 'zone-1' },
+  { id: 'product-7', name: 'Chocolate', zoneId: 'zone-6' },
+  { id: 'product-8', name: 'Goat cheese', zoneId: 'zone-3' },
+  { id: 'product-1', name: 'Milk', zoneId: 'zone-3' },
+  { id: 'product-9', name: 'Oat milk', zoneId: 'zone-3' },
+  { id: 'product-10', name: 'Orange chutney', zoneId: 'zone-6' },
+];
 
 const SAMPLE_ITEMS: ListItem[] = [
   {
@@ -103,9 +111,17 @@ const MARKED_ITEMS: ListItem[] = [
   { ...SAMPLE_ITEMS[2], id: 'item-4', mark: 'unavailable', markedAt: '2026-11-20T12:00:00Z' },
 ];
 
-const FORM_STATES: { label: string; name: string; zones: Zone[] }[] = [
+const FORM_STATES: { label: string; name: string; zones: Zone[]; listed?: string[] }[] = [
   { label: 'Empty', name: '', zones: SAMPLE_ZONES },
-  { label: 'Known product', name: 'milk', zones: SAMPLE_ZONES },
+  { label: 'Suggestions', name: 'mi', zones: SAMPLE_ZONES },
+  {
+    label: 'Suggestion already on the list',
+    name: 'mi',
+    zones: SAMPLE_ZONES,
+    listed: ['product-1'],
+  },
+  { label: 'Most suggestions, long name', name: 'ch', zones: SAMPLE_ZONES },
+  { label: 'Known product, another suggestion', name: 'milk', zones: SAMPLE_ZONES },
   { label: 'New product', name: 'Butter', zones: SAMPLE_ZONES },
   { label: 'New product, no zones yet', name: 'Butter', zones: [] },
 ];
@@ -211,12 +227,13 @@ function KitchenSink() {
           Add product
         </ThemedText>
         <View style={styles.grid}>
-          {FORM_STATES.map(({ label, name, zones }) => (
+          {FORM_STATES.map(({ label, name, zones, listed = [] }) => (
             <View key={label} style={styles.column}>
               <ThemedText type="smallBold">{label}</ThemedText>
               <AddProductForm
                 products={SAMPLE_PRODUCTS}
                 zones={zones}
+                listedProductIds={listed}
                 onAdd={addNothing}
                 onAdded={noop}
                 initialName={name}

@@ -3,11 +3,17 @@ import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
+import { ProductSuggestions } from '@/components/product-suggestions';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { type NewListItem, QUANTITY_MAX_LENGTH, type ZoneChoice } from '@/lib/list-items';
-import { findProduct, PRODUCT_NAME_MAX_LENGTH, type Product } from '@/lib/products';
+import {
+  findProduct,
+  PRODUCT_NAME_MAX_LENGTH,
+  type Product,
+  suggestProducts,
+} from '@/lib/products';
 import type { RequestResult } from '@/lib/request';
 import { ZONE_NAME_MAX_LENGTH, type Zone } from '@/lib/store';
 
@@ -23,6 +29,8 @@ export type AddProductFormProps = {
   products: Product[];
   /** The store's zones in route order. */
   zones: Zone[];
+  /** Products already on the list; they are suggested but cannot be picked. */
+  listedProductIds: string[];
   onAdd: (input: Omit<NewListItem, 'listId'>) => Promise<RequestResult<string, 'duplicate'>>;
   /** Called when the items, products or zones on screen may be out of date. */
   onAdded: () => void;
@@ -34,11 +42,14 @@ export type AddProductFormProps = {
 export function AddProductForm({
   products,
   zones,
+  listedProductIds,
   onAdd,
   onAdded,
   initialName = '',
 }: AddProductFormProps) {
   const [name, setName] = useState(initialName);
+  /** The name comes from a suggestion, so there is nothing left to suggest until it is edited. */
+  const [picked, setPicked] = useState(false);
   const [quantity, setQuantity] = useState('');
   const [zoneId, setZoneId] = useState<string | null>(null);
   const [newZoneName, setNewZoneName] = useState('');
@@ -51,6 +62,7 @@ export function AddProductForm({
   const known = findProduct(products, name);
   const knownZone = known && zones.find((zone) => zone.id === known.zoneId);
 
+  const suggestions = picked ? [] : suggestProducts(products, name);
   const asksForZone = trimmedName !== '' && !known;
 
   /** The zone for a new product, or `null` when none is chosen (or the chosen one is gone). */
@@ -76,8 +88,14 @@ export function AddProductForm({
 
   function handleChangeName(text: string) {
     setName(text);
+    setPicked(false);
     setNameError(null);
     setZoneError(null);
+  }
+
+  function handlePick(product: Product) {
+    handleChangeName(product.name);
+    setPicked(true);
   }
 
   async function handleAdd() {
@@ -132,6 +150,13 @@ export function AddProductForm({
         maxLength={PRODUCT_NAME_MAX_LENGTH}
         editable={!submitting}
         onSubmitEditing={handleAdd}
+      />
+      <ProductSuggestions
+        products={suggestions}
+        zones={zones}
+        listedProductIds={listedProductIds}
+        onPick={handlePick}
+        disabled={submitting}
       />
       {knownZone ? (
         <ThemedText type="small" themeColor="textSecondary">

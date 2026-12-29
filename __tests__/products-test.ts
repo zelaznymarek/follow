@@ -1,4 +1,4 @@
-import { fetchProducts, findProduct, type Product } from '@/lib/products';
+import { fetchProducts, findProduct, type Product, suggestProducts } from '@/lib/products';
 
 type Response = { data: unknown; error: unknown; status: number };
 
@@ -78,7 +78,47 @@ describe('findProduct', () => {
     expect(findProduct(PRODUCTS, name)).toBe(expected);
   });
 
-  test.each(['Mil', 'Oat milk', '', '  '])('%j matches nothing', (name) => {
+  test.each(['Mil', 'Oat milk', 'zurek', '', '  '])('%j matches nothing', (name) => {
     expect(findProduct(PRODUCTS, name)).toBeUndefined();
+  });
+});
+
+// The expected names are written by hand, in the order they should be shown.
+describe('suggestProducts', () => {
+  /** Products with these names, given in the order the server returns them. */
+  function remembered(...names: string[]): Product[] {
+    return names.map((name) => ({ id: `product-${name}`, name, zoneId: 'zone-1' }));
+  }
+
+  function suggestedNames(products: Product[], text: string) {
+    return suggestProducts(products, text).map(({ name }) => name);
+  }
+
+  test('finds the text anywhere in the name, with names that start with it first', () => {
+    const products = remembered('Bread', 'Mazurek', 'Milk', 'Milk chocolate', 'Oat milk', 'Żurek');
+
+    expect(suggestedNames(products, 'zur')).toEqual(['Żurek', 'Mazurek']);
+    expect(suggestedNames(products, 'milk')).toEqual(['Milk', 'Milk chocolate', 'Oat milk']);
+    expect(suggestedNames(products, 'xyz')).toEqual([]);
+  });
+
+  test.each([
+    ['MIL', 'Milk'],
+    ['  mil ', 'Milk'],
+    ['zol', 'Żółty ser'],
+    ['żur', 'Zurek'],
+    ['zazolc gesla jazn', 'Zażółć gęślą jaźń'],
+  ])('%j finds %j, ignoring case, surrounding spaces and Polish accents', (text, name) => {
+    expect(suggestedNames(remembered(name), text)).toEqual([name]);
+  });
+
+  test.each(['', '  '])('%j suggests nothing', (text) => {
+    expect(suggestedNames(remembered('Milk'), text)).toEqual([]);
+  });
+
+  test('stops at five, keeping the names that start with the text', () => {
+    const products = remembered('Aser', 'Ser 1', 'Ser 2', 'Ser 3', 'Ser 4', 'Ser 5');
+
+    expect(suggestedNames(products, 'ser')).toEqual(['Ser 1', 'Ser 2', 'Ser 3', 'Ser 4', 'Ser 5']);
   });
 });

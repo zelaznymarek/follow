@@ -5,6 +5,9 @@ import { getSupabase } from '@/lib/supabase';
 /** Longest product name; matches the database check on `products.name`. */
 export const PRODUCT_NAME_MAX_LENGTH = 80;
 
+/** Most products suggested at once; typing more narrows them down. */
+export const SUGGESTION_LIMIT = 5;
+
 export type Product = { id: string; name: string; zoneId: string };
 
 type ProductRow = Pick<Tables<'products'>, 'id' | 'name' | 'zone_id'>;
@@ -42,4 +45,43 @@ export function fetchProducts(): Promise<RequestResult<Product[]>> {
 export function findProduct(products: Product[], name: string): Product | undefined {
   const wanted = normalize(name);
   return products.find((product) => normalize(product.name) === wanted);
+}
+
+const PLAIN_LETTERS: Record<string, string> = {
+  ą: 'a',
+  ć: 'c',
+  ę: 'e',
+  ł: 'l',
+  ń: 'n',
+  ó: 'o',
+  ś: 's',
+  ź: 'z',
+  ż: 'z',
+};
+
+function withoutAccents(name: string): string {
+  return normalize(name).replace(/[ąćęłńóśźż]/g, (letter) => PLAIN_LETTERS[letter]);
+}
+
+/**
+ * The remembered products whose name contains the text, ignoring case and Polish accents: first those that
+ * start with it, otherwise in the order given. Looser than `findProduct`, which decides what is the same
+ * product.
+ */
+export function suggestProducts(products: Product[], text: string): Product[] {
+  const wanted = withoutAccents(text);
+  if (!wanted) {
+    return [];
+  }
+  const starting: Product[] = [];
+  const containing: Product[] = [];
+  for (const product of products) {
+    const index = withoutAccents(product.name).indexOf(wanted);
+    if (index === 0) {
+      starting.push(product);
+    } else if (index > 0) {
+      containing.push(product);
+    }
+  }
+  return [...starting, ...containing].slice(0, SUGGESTION_LIMIT);
 }

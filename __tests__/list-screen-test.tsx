@@ -393,6 +393,85 @@ describe('<ListScreen /> adding a remembered product', () => {
   });
 });
 
+describe('<ListScreen /> suggesting remembered products', () => {
+  const OAT_MILK: Product = { id: 'product-3', name: 'Oat milk', zoneId: BAKERY.id };
+  const MILK_BUTTON = { name: 'Milk, Dairy' };
+  const OAT_MILK_BUTTON = { name: 'Oat milk, Bakery' };
+
+  beforeEach(() => {
+    mockFetchProducts.mockResolvedValue({ ok: true, data: [MILK, OAT_MILK] });
+  });
+
+  test('picking one fills in its name, and Add uses its remembered zone', async () => {
+    await openList();
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText('Product'), 'mi');
+    await user.press(screen.getByRole('button', MILK_BUTTON));
+
+    expect(screen.getByLabelText('Product')).toHaveDisplayValue('Milk');
+    expect(screen.getByText('Zone: Dairy')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('New zone')).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', OAT_MILK_BUTTON)).not.toBeOnTheScreen();
+    expect(mockAddListItem).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText('Quantity (optional)'), '2');
+    await user.press(screen.getByRole('button', { name: 'Add' }));
+
+    expect(mockAddListItem).toHaveBeenCalledWith({
+      listId: 'list-1',
+      name: 'Milk',
+      quantity: '2',
+      zone: null,
+    });
+  });
+
+  test('editing the name after a pick brings the suggestions back', async () => {
+    await openList();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Product'), 'mi');
+    await user.press(screen.getByRole('button', MILK_BUTTON));
+
+    await user.clear(screen.getByLabelText('Product'));
+    await user.type(screen.getByLabelText('Product'), 'milk');
+
+    // A full name typed by hand may still be the start of a search for another product.
+    expect(screen.getByText('Zone: Dairy')).toBeOnTheScreen();
+    expect(screen.getByRole('button', OAT_MILK_BUTTON)).toBeOnTheScreen();
+  });
+
+  test('a product already on the list says so and cannot be picked', async () => {
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK_ITEM] });
+    await openList();
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText('Product'), 'mi');
+    const listed = screen.getByRole('button', { name: 'Milk, On this list' });
+    expect(listed).toBeDisabled();
+    await user.press(listed);
+
+    expect(screen.getByLabelText('Product')).toHaveDisplayValue('mi');
+    expect(screen.getByRole('button', OAT_MILK_BUTTON)).toBeEnabled();
+  });
+
+  test('a name that only resembles a remembered one can still be added as new', async () => {
+    await openList();
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText('Product'), 'mi');
+    expect(screen.getByRole('button', MILK_BUTTON)).toBeOnTheScreen();
+    await user.press(screen.getByRole('radio', { name: 'Bakery' }));
+    await user.press(screen.getByRole('button', { name: 'Add' }));
+
+    expect(mockAddListItem).toHaveBeenCalledWith({
+      listId: 'list-1',
+      name: 'mi',
+      quantity: '',
+      zone: { zoneId: BAKERY.id },
+    });
+  });
+});
+
 describe('<ListScreen /> adding a new product', () => {
   const NO_ZONE = 'Choose a zone or type a new one.';
 
