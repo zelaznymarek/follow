@@ -11,6 +11,7 @@ import { type ListItem, QUANTITY_MAX_LENGTH } from '@/lib/list-items';
 import { MARK_LABELS } from '@/lib/mark-steps';
 import type { RequestResult } from '@/lib/request';
 import type { Mark } from '@/lib/waiting-marks';
+import { groupByZone } from '@/lib/zone-groups';
 
 const QUANTITY_MESSAGES = {
   offline: 'Changing the quantity needs a connection.',
@@ -48,7 +49,10 @@ export type ListItemsViewProps = {
   initialError?: { itemId: string; message: string };
 };
 
-/** The products on a list, in the order given; the data comes from props so every state can be shown. */
+/**
+ * The products on a list under their zones, in route order; the data comes from props so every state can
+ * be shown.
+ */
 export function ListItemsView({
   items,
   onMark,
@@ -64,20 +68,25 @@ export function ListItemsView({
   }
 
   return (
-    <View style={styles.items}>
-      {items.map((item) => (
-        <ItemRow
-          key={item.id}
-          item={item}
-          editing={item.id === editingId}
-          onEdit={() => setEditingId(item.id)}
-          // Another row may have been opened while this one was saving; that one stays open.
-          onClose={() => setEditingId((current) => (current === item.id ? null : current))}
-          onMark={onMark}
-          onSetQuantity={onSetQuantity}
-          onRemove={onRemove}
-          initialError={initialError?.itemId === item.id ? initialError.message : null}
-        />
+    <View style={styles.zones}>
+      {groupByZone(items).map(({ zone, items: zoneItems }) => (
+        <View key={zone.id} style={styles.zone}>
+          <ThemedText accessibilityRole="header">{zone.name}</ThemedText>
+          {zoneItems.map((item) => (
+            <ItemRow
+              key={item.id}
+              item={item}
+              editing={item.id === editingId}
+              onEdit={() => setEditingId(item.id)}
+              // Another row may have been opened while this one was saving; that one stays open.
+              onClose={() => setEditingId((current) => (current === item.id ? null : current))}
+              onMark={onMark}
+              onSetQuantity={onSetQuantity}
+              onRemove={onRemove}
+              initialError={initialError?.itemId === item.id ? initialError.message : null}
+            />
+          ))}
+        </View>
       ))}
     </View>
   );
@@ -170,9 +179,6 @@ function ItemRow({
   const names = (
     <>
       <ThemedText type="smallBold">{item.product.name}</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
-        {item.zone.name}
-      </ThemedText>
       {item.mark ? (
         <ThemedText type="smallBold" themeColor={MARK_STYLES[item.mark].text}>
           {markLabel}
@@ -209,6 +215,7 @@ function ItemRow({
       ) : (
         <View
           accessible
+          // The zone is only in the heading on screen; read out here for those who move row by row.
           accessibilityLabel={[item.product.name, item.zone.name, markLabel]
             .filter(Boolean)
             .join(', ')}
@@ -288,7 +295,10 @@ function ItemRow({
 }
 
 const styles = StyleSheet.create({
-  items: {
+  zones: {
+    gap: Spacing.four,
+  },
+  zone: {
     gap: Spacing.two,
   },
   row: {

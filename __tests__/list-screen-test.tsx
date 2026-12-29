@@ -1,4 +1,4 @@
-import { fireEvent, userEvent } from '@testing-library/react-native';
+import { fireEvent, userEvent, waitFor } from '@testing-library/react-native';
 import { router, Stack } from 'expo-router';
 import { act, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import type { ReactNode } from 'react';
@@ -113,7 +113,7 @@ const MILK_ITEM: ListItem = {
   id: 'item-1',
   quantity: '2',
   product: { id: MILK.id, name: MILK.name },
-  zone: { id: DAIRY.id, name: DAIRY.name },
+  zone: DAIRY,
   mark: null,
   markedAt: null,
 };
@@ -121,12 +121,19 @@ const BREAD_ITEM: ListItem = {
   id: 'item-2',
   quantity: null,
   product: { id: 'product-2', name: 'Bread' },
-  zone: { id: BAKERY.id, name: BAKERY.name },
+  zone: BAKERY,
   mark: null,
   markedAt: null,
 };
 
 const NEVER_OPENED = "This list hasn't been opened on this phone yet. Connect to load it.";
+
+/** The zone headings and product names from top to bottom, as the shopper reads them. */
+function shownOutline() {
+  return screen
+    .getAllByText(/^(Dairy|Bakery|Frozen|Milk|Bread|Peas|Rolls)$/)
+    .map((node) => node.props.children);
+}
 
 /** Opens the list on top of a My lists stub, as tapping a row would. */
 async function openList() {
@@ -232,17 +239,60 @@ function expectAssertiveAlert(message: string) {
 }
 
 describe('<ListScreen /> products', () => {
-  test('shows the items in the order added, with their quantity and zone', async () => {
-    mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK_ITEM, BREAD_ITEM] });
+  test('shows the items under zone headings in route order, not in the order added', async () => {
+    const rolls = { ...BREAD_ITEM, id: 'item-3', product: { id: 'product-3', name: 'Rolls' } };
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [BREAD_ITEM, MILK_ITEM, rolls] });
     await openList();
 
-    const names = await screen.findAllByText(/^(Milk|Bread)$/);
-    expect(names.map((node) => node.props.children)).toEqual(['Milk', 'Bread']);
+    expect(await screen.findByRole('header', { name: 'Dairy' })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Bakery' })).toBeOnTheScreen();
+    expect(shownOutline()).toEqual(['Dairy', 'Milk', 'Bakery', 'Bread', 'Rolls']);
+    expect(screen.getByLabelText('Milk, Dairy')).toBeOnTheScreen();
     expect(screen.getByText('2')).toBeOnTheScreen();
-    expect(screen.getByText('Dairy')).toBeOnTheScreen();
-    expect(screen.getByText('Bakery')).toBeOnTheScreen();
     expect(screen.queryByText('No products yet')).not.toBeOnTheScreen();
     expect(mockFetchListItems).toHaveBeenCalledWith('list-1');
+  });
+
+  test('a product added in a new zone appears under a new last heading', async () => {
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK_ITEM, BREAD_ITEM] });
+    await openList();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Product'), 'Peas');
+    await user.type(screen.getByLabelText('New zone'), 'Frozen');
+
+    const peas: ListItem = {
+      ...BREAD_ITEM,
+      id: 'item-new',
+      product: { id: 'product-new', name: 'Peas' },
+      zone: { id: 'zone-3', name: 'Frozen', position: 3 },
+    };
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK_ITEM, BREAD_ITEM, peas] });
+    await user.press(screen.getByRole('button', { name: 'Add' }));
+
+    expect(await screen.findByRole('header', { name: 'Frozen' })).toBeOnTheScreen();
+    expect(shownOutline()).toEqual(['Dairy', 'Milk', 'Bakery', 'Bread', 'Frozen', 'Peas']);
+  });
+
+  test('coming back after the route changed shows the new order in the same screen', async () => {
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK_ITEM, BREAD_ITEM] });
+    await openList();
+    // Typed text is lost by a fresh mount, so it proves that the same screen is shown again.
+    await userEvent.setup().type(await screen.findByLabelText('Quantity (optional)'), '3');
+    expect(shownOutline()).toEqual(['Dairy', 'Milk', 'Bakery', 'Bread']);
+
+    await act(() => router.push('/store'));
+    expect(await screen.findByText('Store screen')).toBeOnTheScreen();
+    mockFetchListItems.mockResolvedValue({
+      ok: true,
+      data: [
+        { ...MILK_ITEM, zone: { ...DAIRY, position: 2 } },
+        { ...BREAD_ITEM, zone: { ...BAKERY, position: 1 } },
+      ],
+    });
+    await act(() => router.back());
+
+    await waitFor(() => expect(shownOutline()).toEqual(['Bakery', 'Bread', 'Dairy', 'Milk']));
+    expect(screen.getByLabelText('Quantity (optional)')).toHaveDisplayValue('3');
   });
 
   test('items that fail to load show the problem, and Retry loads them', async () => {
@@ -597,6 +647,20 @@ describe('<ListScreen /> saved copy', () => {
     expect(await screen.findByLabelText('Product')).toBeOnTheScreen();
     expect(screen.getByText('Bread')).toBeOnTheScreen();
     expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
+  });
+
+  test('from an earlier version, without route order, still shows every item under its zone', async () => {
+    const oldBread = { ...BREAD_ITEM, zone: { id: BAKERY.id, name: BAKERY.name } };
+    const oldMilk = { ...MILK_ITEM, zone: { id: DAIRY.id, name: DAIRY.name } };
+    storage.set(
+      `follow:v1:user-1:opened-list:${list.id}`,
+      JSON.stringify({ list, items: [oldBread, oldMilk] })
+    );
+    goOffline();
+    await open();
+
+    expect(await screen.findByText(OFFLINE_LINE)).toBeOnTheScreen();
+    expect(shownOutline()).toEqual(['Bakery', 'Bread', 'Dairy', 'Milk']);
   });
 
   test('says so when refreshing it fails', async () => {

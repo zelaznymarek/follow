@@ -324,21 +324,21 @@ of the zones, on lists of tens of items, so it needs no caching. All rows are st
 
 #### Automated
 
-- [x] 1.1 Grouping, item loading and saved copies pass: `npx jest zone-groups list-items-test saved-lists`
-- [x] 1.2 The pinned v1 format test is unchanged and passes
-- [x] 1.3 Format, lint, types and all tests pass: `/verify`
+- [x] 1.1 Grouping, item loading and saved copies pass: `npx jest zone-groups list-items-test saved-lists` — 116900a
+- [x] 1.2 The pinned v1 format test is unchanged and passes — 116900a
+- [x] 1.3 Format, lint, types and all tests pass: `/verify` — 116900a
 
 ### Phase 2: Grouped list view
 
 #### Automated
 
-- [ ] 2.1 List screen and view tests pass: `npx jest list-screen list-items-view`
-- [ ] 2.2 Format, lint, types and all tests pass: `/verify`
+- [x] 2.1 List screen and view tests pass: `npx jest list-screen list-items-view`
+- [x] 2.2 Format, lint, types and all tests pass: `/verify`
 
 #### Manual
 
-- [ ] 2.3 On `/kitchen-sink`, all list item states look right in light and dark mode, at phone and desktop width
-- [ ] 2.4 On the web dev server, reordering zones on the Store tab and returning to the list shows the new order
+- [x] 2.3 On `/kitchen-sink`, all list item states look right in light and dark mode, at phone and desktop width
+- [x] 2.4 On the web dev server, reordering zones on the Store tab and returning to the list shows the new order
 
 ### Phase 3: Faster first open and rollout
 

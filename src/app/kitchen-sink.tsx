@@ -52,7 +52,7 @@ const SAMPLE_ITEMS: ListItem[] = [
     id: 'item-1',
     quantity: '2',
     product: { id: 'product-1', name: 'Milk' },
-    zone: { id: 'zone-3', name: 'Dairy' },
+    zone: SAMPLE_ZONES[2],
     mark: null,
     markedAt: null,
   },
@@ -60,7 +60,7 @@ const SAMPLE_ITEMS: ListItem[] = [
     id: 'item-2',
     quantity: null,
     product: { id: 'product-2', name: 'Bread' },
-    zone: { id: 'zone-2', name: 'Bakery' },
+    zone: SAMPLE_ZONES[1],
     mark: null,
     markedAt: null,
   },
@@ -68,9 +68,31 @@ const SAMPLE_ITEMS: ListItem[] = [
     id: 'item-3',
     quantity: '300g',
     product: { id: 'product-3', name: 'Cherry tomatoes on the vine from the local farm' },
-    zone: { id: 'zone-1', name: 'Fruit and vegetables' },
+    zone: SAMPLE_ZONES[0],
     mark: null,
     markedAt: null,
+  },
+  {
+    id: 'item-5',
+    quantity: null,
+    product: { id: 'product-5', name: 'Yoghurt' },
+    zone: SAMPLE_ZONES[2],
+    mark: null,
+    markedAt: null,
+  },
+];
+
+/** As saved by an app version that did not load the route order: zones follow their first item. */
+const OLD_SAVED_ITEMS: ListItem[] = SAMPLE_ITEMS.map((item) => ({
+  ...item,
+  zone: { id: item.zone.id, name: item.zone.name },
+}));
+
+/** The longest zone name the database accepts (40 characters). */
+const LONG_ZONE_ITEMS: ListItem[] = [
+  {
+    ...SAMPLE_ITEMS[0],
+    zone: { id: 'zone-7', name: 'Ready meals, soups and salads by the end', position: 7 },
   },
 ];
 
@@ -145,6 +167,14 @@ function KitchenSink() {
           <View style={styles.column}>
             <ThemedText type="smallBold">Several</ThemedText>
             <ListItemsView items={SAMPLE_ITEMS} {...ITEM_ACTIONS} />
+          </View>
+          <View style={styles.column}>
+            <ThemedText type="smallBold">Saved copy without route order</ThemedText>
+            <ListItemsView items={OLD_SAVED_ITEMS} {...ITEM_ACTIONS} />
+          </View>
+          <View style={styles.column}>
+            <ThemedText type="smallBold">Long zone name</ThemedText>
+            <ListItemsView items={LONG_ZONE_ITEMS} {...ITEM_ACTIONS} />
           </View>
           <View style={styles.column}>
             <ThemedText type="smallBold">Marked</ThemedText>

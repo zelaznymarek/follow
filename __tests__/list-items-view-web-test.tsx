@@ -79,6 +79,13 @@ describe('<ListItemsView /> on web', () => {
     expect(onMark.mock.calls).toEqual([['bought'], ['unavailable'], [null]]);
   });
 
+  test('the zone name is shown once, as a heading', async () => {
+    await render(<List />);
+
+    expect(screen.getAllByText('Dairy')).toHaveLength(1);
+    expect(screen.getByRole('header', { name: 'Dairy' })).toBeOnTheScreen();
+  });
+
   test('the buttons are off while the quantity is being edited', async () => {
     await render(<List />);
     const user = userEvent.setup();
