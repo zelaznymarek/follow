@@ -1,10 +1,10 @@
 ---
 change_id: route-ordered-list
 title: Route ordered list
-status: impl_reviewed
+status: archived
 created: 2026-12-29
 updated: 2026-12-29
-archived_at: null
+archived_at: 2026-12-29T20:50:57Z
 ---
 
 ## Notes

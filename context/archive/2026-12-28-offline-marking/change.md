@@ -1,10 +1,10 @@
 ---
 change_id: offline-marking
 title: Mark list items bought or unavailable, even offline
-status: impl_reviewed
+status: archived
 created: 2026-12-28
 updated: 2026-12-29
-archived_at: null
+archived_at: 2026-12-29T20:53:09Z
 ---
 
 ## Notes
