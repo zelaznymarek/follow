@@ -344,15 +344,15 @@ of the zones, on lists of tens of items, so it needs no caching. All rows are st
 
 #### Automated
 
-- [x] 3.1 Loading and mark tests pass: `npx jest use-list-items late-answers list-screen mark-sender`
-- [x] 3.2 Format, lint, types and all tests pass: `/verify`
-- [x] 3.3 The Android fingerprint matches the installed build's runtime
+- [x] 3.1 Loading and mark tests pass: `npx jest use-list-items late-answers list-screen mark-sender` — 298923b
+- [x] 3.2 Format, lint, types and all tests pass: `/verify` — 298923b
+- [x] 3.3 The Android fingerprint matches the installed build's runtime — 298923b
 
 #### Manual
 
-- [ ] 3.4 Pixel 5, first start after the update in airplane mode: a list saved by the previous version opens with all its items under zone headings
-- [ ] 3.5 Pixel 5, online: headings follow the Store tab's route, also after reordering zones and returning to the list
-- [ ] 3.6 Pixel 5, airplane mode: a list opened online after the update shows route order, and marks survive closing the app
-- [ ] 3.7 Pixel 5: TalkBack announces zone headings and reads the zone in each row
-- [ ] 3.8 Pixel 5: median time from tap to grouped items over five first opens is under one second, and is recorded
-- [ ] 3.9 Pixel 5: a list opened before shows its grouped items in under one second
+- [x] 3.4 Pixel 5, first start after the update in airplane mode: a list saved by the previous version opens with all its items under zone headings — 298923b
+- [x] 3.5 Pixel 5, online: headings follow the Store tab's route, also after reordering zones and returning to the list — 298923b
+- [x] 3.6 Pixel 5, airplane mode: a list opened online after the update shows route order, and marks survive closing the app — 298923b
+- [x] 3.7 Pixel 5: TalkBack announces zone headings and reads the zone in each row — 298923b
+- [x] 3.8 Pixel 5: median time from tap to grouped items over five first opens is under one second, and is recorded — 298923b
+- [x] 3.9 Pixel 5: a list opened before shows its grouped items in under one second — 298923b
