@@ -11,10 +11,10 @@
 -- definer allow-list is empty. Any new exemption is added explicitly, with its reason in a comment,
 -- and a definer function also needs its own stranger scenario.
 begin;
-select plan(44);
+select plan(46);
 
 -- 1. Table privileges -------------------------------------------------------------------------
--- table_privs_are sees table-level grants only: UPDATE on stores, zones and list_items is column-level (section 2).
+-- table_privs_are sees table-level grants only: UPDATE on stores, zones, products and list_items is column-level (section 2).
 
 select table_privs_are(
   'public', 'shopping_lists', 'anon', '{}',
@@ -51,7 +51,7 @@ select table_privs_are(
 );
 select table_privs_are(
   'public', 'products', 'authenticated', array['SELECT', 'INSERT'],
-  'authenticated has SELECT, INSERT on products (no UPDATE, no DELETE)'
+  'authenticated has SELECT, INSERT on products (no table-wide UPDATE, no DELETE)'
 );
 select table_privs_are(
   'public', 'list_items', 'authenticated', array['SELECT', 'INSERT', 'DELETE'],
@@ -110,8 +110,8 @@ select column_privs_are(
   'authenticated cannot update products.user_id'
 );
 select column_privs_are(
-  'public', 'products', 'zone_id', 'authenticated', array['SELECT', 'INSERT'],
-  'authenticated cannot update products.zone_id'
+  'public', 'products', 'zone_id', 'authenticated', array['SELECT', 'INSERT', 'UPDATE'],
+  'authenticated can update products.zone_id'
 );
 select column_privs_are(
   'public', 'products', 'name', 'authenticated', array['SELECT', 'INSERT'],
@@ -169,6 +169,14 @@ select function_privs_are(
 select function_privs_are(
   'public', 'set_item_mark', array['uuid', 'text', 'timestamptz'], 'authenticated', array['EXECUTE'],
   'authenticated can execute set_item_mark'
+);
+select function_privs_are(
+  'public', 'set_product_zone', array['uuid', 'uuid', 'text'], 'anon', '{}',
+  'anon cannot execute set_product_zone'
+);
+select function_privs_are(
+  'public', 'set_product_zone', array['uuid', 'uuid', 'text'], 'authenticated', array['EXECUTE'],
+  'authenticated can execute set_product_zone'
 );
 select function_privs_are(
   'public', 'zones_set_position', '{}', 'anon', '{}',

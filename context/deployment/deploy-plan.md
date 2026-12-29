@@ -266,3 +266,24 @@ Phases 1–3, roadmap F-01 `first-android-deploy`, on branch `chore/first-androi
 | Devices verified (by the user, 2026-12-29) | Pixel 5 over OTA: in airplane mode a list saved by the previous version opens with every item under a zone heading; headings follow the Store tab's route, also after reordering zones; a list opened after the update keeps route order offline, and marks survive closing the app; TalkBack announces the headings and reads the zone in each row |
 | First-open times, touch to grouped items | Pixel 5, five lists of 20 items: 0.73, 0.57, 0.54, 0.51 and 0.66 s; median **0.57 s** (target under one second). Counted from the first frame with the touch dot, in a screen recording read frame by frame |
 | Reopening times | Two of the same lists: 0.46 and 0.42 s |
+
+### 2026-12-29 — S-07 `product-memory-search`: migration
+
+| What | Value |
+| --- | --- |
+| Backup before the push | schema dump to `~/follow-backups/2026-12-29-pre-s07-schema.sql`, outside the repo, run by the user |
+| `20261229222211_set_product_zone.sql` | Update policy on `products` for the owner, with `update (zone_id)` granted to `authenticated`; function `public.set_product_zone` (security invoker), which moves a product to an existing or new zone in one transaction and returns the zone, execute granted to `authenticated` only |
+| Tested locally first | `npx supabase test db`: 9 files, 241 assertions, pass |
+| Applied by | the user, 2026-12-29: `db push --remote --dry-run`, then the push; `migration list --remote` shows it on remote |
+| Checked after the push (by the user) | The installed app still opens a list and adds a product |
+| Generated types | `DO_NOT_TRACK=1 sh scripts/gen-types.sh` → `src/lib/database.types.ts` (`set_product_zone`); the agent sandbox has to allow `api.supabase.com` |
+
+### 2026-12-29 — S-07 `product-memory-search`: OTA rollout
+
+| What | Value |
+| --- | --- |
+| OTA update | branch `preview`, group `e343b8bc-084f-473a-99ad-1afc71c7729f`, Android update ID `01a2c3bd-697e-7c7c-9e93-8cc7b964064f`, message "S-07 product memory search", android only, runtime `7c659defc2f12bd944574fbecaffd57cb2956734` (a local `expo-updates fingerprint:generate --platform android` matched before publishing), commit `3a7430c`; no new build |
+| Checked before publishing | `/verify` (379 tests); the kitchen sink, and moving products between zones on the web dev server |
+| Devices verified (by the user, 2026-12-29) | Pixel 5 over OTA: suggestions are visible above the keyboard and one tap picks one; a moved product is under its new heading with its quantity and mark; in airplane mode it stays there and changing a zone says it needs a connection; TalkBack reads suggestions, "On this list" and the zone button |
+| Swipe fix, same day | branch `preview`, group `78f5582e-4979-46d8-8809-885aceb45a3c`, Android update ID `01a2c3c5-e0dc-7bb2-b4b9-ed1ce2f8cb0f`, message "Stop scrolling from marking items on a list", android only, same runtime, commit `e6ece80` (380 tests). Scrolling moved rows sideways and sometimes marked them, a problem from S-05; a row now needs 20 points sideways to move and an 80-point pull to be marked. The user confirmed on the Pixel 5 that it feels good |
+| Review fixes, same day | branch `preview`, group `f2695024-fa2c-43c4-b8f3-e3264d2d7e5e`, Android update ID `01a2c3d1-0fe8-79ea-9842-f6d53b358bf0`, message "Cancel late zone changes and save moves on the phone", android only, same runtime, commit `6ab87fe` (382 tests): a zone change reported as offline is cancelled if it has not been sent yet, and a confirmed move is always written to the copy on the phone. Checked by the user on the Pixel 5 |

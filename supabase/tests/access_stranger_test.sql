@@ -1,6 +1,6 @@
 -- Risk #4: another account cannot read, change, delete or attach to my lists, store, zones,
--- products or list items, directly or through move_zone, add_list_item or set_item_mark
--- called with my ids. The stranger knows every id of the shopper's rows (fixed below) and tries each path from research
+-- products or list items, directly or through move_zone, add_list_item, set_item_mark or
+-- set_product_zone called with my ids. The stranger knows every id of the shopper's rows (fixed below) and tries each path from research
 -- finding 3. Under RLS a refused read, update or delete returns nothing, which looks exactly like a missing row, so every group ends with a check
 -- that the shopper's data is intact. Attach attempts are checked through service_role: a row the
 -- stranger managed to put in the shopper's store would be invisible to the shopper.
@@ -8,7 +8,7 @@
 -- access_catalog_test.sql pins grants and definer status but not policies,
 -- so each attempt targets a row where only the policy under test can refuse it.
 begin;
-select plan(53);
+select plan(61);
 
 select tests.create_supabase_user('shopper');
 select tests.create_supabase_user('stranger');
@@ -141,6 +141,12 @@ select lives_ok(
   $$update public.list_items set mark = 'unavailable', marked_at = now()$$,
   'stranger group 2: marking every item runs, on own items only'
 );
+-- The same for products. If the update policy let the shopper's products in, the composite foreign key
+-- would refuse the stranger's zone for them and this would fail.
+select lives_ok(
+  $$update public.products set zone_id = 'b0000000-0000-4000-8000-000000000011'$$,
+  'stranger group 2: moving every product runs, on own products only'
+);
 
 select tests.authenticate_as('shopper');
 
@@ -169,6 +175,13 @@ select results_eq(
   $$select mark, marked_at from public.list_items$$,
   $$values ('bought'::text, now() - interval '1 hour')$$,
   'stranger group 2: shopper item is still bought an hour ago'
+);
+select results_eq(
+  $$select p.name, z.name
+      from public.products p join public.zones z on z.id = p.zone_id
+     order by p.name$$,
+  $$values ('Eggs'::text, 'Dairy'::text), ('Milk', 'Dairy')$$,
+  'stranger group 2: shopper products are still in Dairy'
 );
 
 -- Group 3: attach and ownership ------------------------------------------------------------------------
@@ -247,6 +260,12 @@ select throws_ok(
   $$insert into public.products (name, zone_id) values ('Planted', 'a0000000-0000-4000-8000-000000000011')$$,
   null::char(5), null,
   'stranger group 3: putting own product in shopper zone is refused'
+);
+select throws_ok(
+  $$update public.products set zone_id = 'a0000000-0000-4000-8000-000000000011'
+     where id = 'b0000000-0000-4000-8000-000000000032'$$,
+  null::char(5), null,
+  'stranger group 3: moving own product to shopper zone is refused'
 );
 select throws_ok(
   $$insert into public.list_items (list_id, product_id)
@@ -361,6 +380,30 @@ select is(
   false,
   'stranger group 4: set_item_mark on shopper item returns false'
 );
+select throws_ok(
+  $$select public.set_product_zone(
+      'a0000000-0000-4000-8000-000000000031', 'b0000000-0000-4000-8000-000000000011'
+    )$$,
+  null::char(5), null,
+  'stranger group 4: set_product_zone on shopper product is refused'
+);
+select throws_ok(
+  $$select public.set_product_zone('a0000000-0000-4000-8000-000000000031', p_new_zone_name => 'Planted')$$,
+  null::char(5), null,
+  'stranger group 4: set_product_zone on shopper product with a new zone is refused'
+);
+select throws_ok(
+  $$select public.set_product_zone(
+      'b0000000-0000-4000-8000-000000000032', 'a0000000-0000-4000-8000-000000000011'
+    )$$,
+  null::char(5), null,
+  'stranger group 4: set_product_zone with shopper zone is refused'
+);
+select results_eq(
+  $$select name from public.zones$$,
+  array['Frozen']::text[],
+  'stranger group 4: the refused calls created no zone'
+);
 
 select tests.authenticate_as('shopper');
 select results_eq(
@@ -373,6 +416,13 @@ select results_eq(
   $$select mark, marked_at from public.list_items$$,
   $$values ('bought'::text, now() - interval '1 hour')$$,
   'stranger group 4: shopper item is still bought an hour ago'
+);
+select results_eq(
+  $$select p.name, z.name
+      from public.products p join public.zones z on z.id = p.zone_id
+     order by p.name$$,
+  $$values ('Eggs'::text, 'Dairy'::text), ('Milk', 'Dairy')$$,
+  'stranger group 4: shopper products are still in Dairy'
 );
 
 select * from finish();

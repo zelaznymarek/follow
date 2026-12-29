@@ -187,6 +187,22 @@ export function removeSavedItem(userId: UserId, listId: string, itemId: string):
   dropWaitingMarksOfItem(userId, itemId);
 }
 
+/** Puts a product in the zone the account confirmed, in the saved copy of one list. */
+export function moveSavedProduct(
+  userId: UserId,
+  listId: string,
+  productId: string,
+  zone: ListItem['zone']
+): void {
+  const opened = readOpenedList(userId, listId);
+  if (userId !== null && opened) {
+    const items = opened.items.map((item) =>
+      item.product.id === productId ? { ...item, zone } : item
+    );
+    writeStored(userId, OPENED_PREFIX + listId, { ...opened, items });
+  }
+}
+
 /**
  * Writes a mark the account confirmed into the saved copy of its list. Throws when the copy could not be
  * changed: the mark then has to keep waiting, or the copy would show the old one.

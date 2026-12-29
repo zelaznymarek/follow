@@ -15,8 +15,15 @@ import { useSession } from '@/hooks/use-session';
 import { useStore } from '@/hooks/use-store';
 import { useTheme } from '@/hooks/use-theme';
 import { confirmDelete } from '@/lib/confirm-delete';
-import { addListItem, type ListItem, removeListItem, setItemQuantity } from '@/lib/list-items';
+import {
+  addListItem,
+  type ListItem,
+  removeListItem,
+  setItemQuantity,
+  type ZoneChoice,
+} from '@/lib/list-items';
 import { listTitle } from '@/lib/list-title';
+import { setProductZone } from '@/lib/products';
 import { removeSavedList } from '@/lib/saved-lists';
 import { confirmSession } from '@/lib/session-check';
 import { deleteList } from '@/lib/shopping-lists';
@@ -53,6 +60,7 @@ function ListDetails({ userId, id }: { userId: string | null; id: string }) {
     reload: reloadItems,
     refresh: refreshItems,
     removeItem,
+    moveProduct,
   } = useListItems(userId, id, list);
   const { state: storeState, store, reload: reloadStore, refresh: refreshStore } = useStore();
   const [deleting, setDeleting] = useState(false);
@@ -99,7 +107,8 @@ function ListDetails({ userId, id }: { userId: string | null; id: string }) {
     await Promise.all([refreshItems(), listState === 'ready' ? null : refreshList()]);
   }
 
-  function handleAdded() {
+  /** After a change that can also touch the products or zones; does not wait for the answers. */
+  function refreshAll() {
     refresh();
     refreshStore();
   }
@@ -114,6 +123,19 @@ function ListDetails({ userId, id }: { userId: string | null; id: string }) {
     if (result.ok || result.reason !== 'offline') {
       // Also after an error: the item may have been changed or removed on another device.
       await refresh();
+    }
+    return result;
+  }
+
+  async function handleChangeZone(item: ListItem, zone: NonNullable<ZoneChoice>) {
+    const result = await setProductZone(item.product.id, zone);
+    // No `await` between these two: an older load that is still running would bring the old zone back.
+    if (result.ok) {
+      moveProduct(item.product.id, result.data);
+    }
+    if (result.ok || result.reason !== 'offline') {
+      // Also after an error: the zone may have been deleted on another device.
+      refreshAll();
     }
     return result;
   }
@@ -148,14 +170,15 @@ function ListDetails({ userId, id }: { userId: string | null; id: string }) {
         : null;
 
   /** The add form, or what stands in for it while there are no products or no store to take zones from. */
-  function renderAddProduct() {
+  function renderAddProduct(listed: ListItem[]) {
     if (store && products) {
       return (
         <AddProductForm
           products={products}
           zones={store.zones}
+          listedProductIds={listed.map(({ product }) => product.id)}
           onAdd={(input) => addListItem({ listId: id, ...input })}
-          onAdded={handleAdded}
+          onAdded={refreshAll}
         />
       );
     }
@@ -230,11 +253,13 @@ function ListDetails({ userId, id }: { userId: string | null; id: string }) {
           ) : null}
           <ListItemsView
             items={items}
+            zones={store?.zones ?? null}
             onMark={handleMark}
             onSetQuantity={handleSetQuantity}
+            onChangeZone={handleChangeZone}
             onRemove={handleRemove}
           />
-          {renderAddProduct()}
+          {renderAddProduct(items)}
 
           {deleteError ? (
             <ThemedText

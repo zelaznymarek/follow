@@ -246,3 +246,57 @@ test('a load started after the delivery is trusted, also when the phone clock is
   expect(result.current.items).toEqual([other]);
   expect(readOpenedList('user-1', 'list-1')?.items).toEqual([other]);
 });
+
+describe('moving a product to another zone', () => {
+  const BAKERY = { id: 'zone-2', name: 'Bakery', position: 2 };
+  const BREAD: ListItem = { ...MILK, id: 'bread', product: { id: 'product-2', name: 'Bread' } };
+  const PRODUCTS: Product[] = [
+    { id: 'product-1', name: 'Milk', zoneId: 'zone-1' },
+    { id: 'product-2', name: 'Bread', zoneId: 'zone-1' },
+  ];
+  const MOVED = [{ ...MILK, zone: BAKERY }, BREAD];
+
+  beforeEach(() => {
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK, BREAD] });
+    mockFetchProducts.mockResolvedValue({ ok: true, data: PRODUCTS });
+  });
+
+  test('changes its item, the remembered product and the saved copy', async () => {
+    const { result } = await renderItems();
+    await waitFor(() => expect(result.current.products).toEqual(PRODUCTS));
+
+    await act(async () => result.current.moveProduct('product-1', BAKERY));
+
+    expect(result.current.items).toEqual(MOVED);
+    expect(result.current.products).toEqual([{ ...PRODUCTS[0], zoneId: 'zone-2' }, PRODUCTS[1]]);
+    expect(readOpenedList('user-1', 'list-1')?.items).toEqual(MOVED);
+  });
+
+  test('is kept in the saved copy also when the items have not loaded since', async () => {
+    const { unmount } = await renderItems();
+    await unmount();
+    mockFetchListItems.mockResolvedValue({ ok: false, reason: 'offline' });
+    const { result } = await renderItems();
+
+    await act(async () => result.current.moveProduct('product-1', BAKERY));
+
+    expect(result.current.items).toEqual(MOVED);
+    expect(readOpenedList('user-1', 'list-1')?.items).toEqual(MOVED);
+  });
+
+  test('is not undone by an older load that answers later, or by a failed refresh', async () => {
+    const { result } = await renderItems();
+    const answerOldLoad = hold(mockFetchListItems);
+    await act(async () => void result.current.refresh());
+    mockFetchListItems.mockResolvedValue({ ok: false, reason: 'offline' });
+
+    await act(async () => {
+      result.current.moveProduct('product-1', BAKERY);
+      await result.current.refresh();
+    });
+    await act(async () => answerOldLoad({ ok: true, data: [MILK, BREAD] }));
+
+    expect(result.current.state).toBe('offline');
+    expect(result.current.items).toEqual(MOVED);
+  });
+});

@@ -10,6 +10,18 @@ import { Spacing } from '@/constants/theme';
 import { MARK_LABELS, markAfterSwipe } from '@/lib/mark-steps';
 import type { Mark } from '@/lib/waiting-marks';
 
+/**
+ * How far the finger moves sideways before the row follows it. The library's 10 is so short that a
+ * slightly slanted scroll moves the row; much more than 20 and the list scrolls away under a real swipe.
+ */
+const SWIPE_START = 20;
+
+/**
+ * How far the row is pulled before letting go marks it. The library adds some distance for speed, so
+ * with its default, half the label, a quick flick was enough.
+ */
+const SWIPE_TO_MARK = 80;
+
 export type SwipeToMarkProps = {
   mark: Mark;
   enabled: boolean;
@@ -53,6 +65,10 @@ export function SwipeToMark({ mark, enabled, onMark, children }: SwipeToMarkProp
     <ReanimatedSwipeable
       ref={swipeable}
       enabled={enabled}
+      dragOffsetFromLeft={SWIPE_START}
+      dragOffsetFromRight={-SWIPE_START}
+      leftThreshold={SWIPE_TO_MARK}
+      rightThreshold={SWIPE_TO_MARK}
       overshootLeft={false}
       overshootRight={false}
       // A swipe to the right uncovers the left side, and the other way round.

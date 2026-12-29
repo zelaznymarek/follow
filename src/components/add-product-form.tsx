@@ -2,18 +2,29 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
-import { Chip } from '@/components/chip';
+import { ProductSuggestions } from '@/components/product-suggestions';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
+import {
+  EMPTY_ZONE_DRAFT,
+  NO_ZONE_MESSAGE,
+  type ZoneDraft,
+  ZonePicker,
+  zoneChoice,
+} from '@/components/zone-picker';
 import { Spacing } from '@/constants/theme';
-import { type NewListItem, QUANTITY_MAX_LENGTH, type ZoneChoice } from '@/lib/list-items';
-import { findProduct, PRODUCT_NAME_MAX_LENGTH, type Product } from '@/lib/products';
+import { type NewListItem, QUANTITY_MAX_LENGTH } from '@/lib/list-items';
+import {
+  findProduct,
+  PRODUCT_NAME_MAX_LENGTH,
+  type Product,
+  suggestProducts,
+} from '@/lib/products';
 import type { RequestResult } from '@/lib/request';
-import { ZONE_NAME_MAX_LENGTH, type Zone } from '@/lib/store';
+import type { Zone } from '@/lib/store';
 
 const MESSAGES = {
   empty: 'Enter a product name.',
-  noZone: 'Choose a zone or type a new one.',
   offline: 'Adding a product needs a connection.',
   error: "Couldn't add the product. Try again.",
 } as const;
@@ -23,6 +34,8 @@ export type AddProductFormProps = {
   products: Product[];
   /** The store's zones in route order. */
   zones: Zone[];
+  /** Products already on the list; they are suggested but cannot be picked. */
+  listedProductIds: string[];
   onAdd: (input: Omit<NewListItem, 'listId'>) => Promise<RequestResult<string, 'duplicate'>>;
   /** Called when the items, products or zones on screen may be out of date. */
   onAdded: () => void;
@@ -34,14 +47,16 @@ export type AddProductFormProps = {
 export function AddProductForm({
   products,
   zones,
+  listedProductIds,
   onAdd,
   onAdded,
   initialName = '',
 }: AddProductFormProps) {
   const [name, setName] = useState(initialName);
+  /** The name comes from a suggestion, so there is nothing left to suggest until it is edited. */
+  const [picked, setPicked] = useState(false);
   const [quantity, setQuantity] = useState('');
-  const [zoneId, setZoneId] = useState<string | null>(null);
-  const [newZoneName, setNewZoneName] = useState('');
+  const [zoneDraft, setZoneDraft] = useState(EMPTY_ZONE_DRAFT);
   const [nameError, setNameError] = useState<string | null>(null);
   const [zoneError, setZoneError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -51,33 +66,24 @@ export function AddProductForm({
   const known = findProduct(products, name);
   const knownZone = known && zones.find((zone) => zone.id === known.zoneId);
 
+  const suggestions = picked ? [] : suggestProducts(products, name);
   const asksForZone = trimmedName !== '' && !known;
 
-  /** The zone for a new product, or `null` when none is chosen (or the chosen one is gone). */
-  function chosenZone(): ZoneChoice {
-    if (newZoneName.trim()) {
-      return { newZoneName: newZoneName.trim() };
-    }
-    const chosen = zones.find((zone) => zone.id === zoneId);
-    return chosen ? { zoneId: chosen.id } : null;
-  }
-
-  function handleChooseZone(id: string) {
-    setZoneId(id);
-    setNewZoneName('');
-    setZoneError(null);
-  }
-
-  function handleChangeNewZone(text: string) {
-    setNewZoneName(text);
-    setZoneId(null);
+  function handleChangeZone(draft: ZoneDraft) {
+    setZoneDraft(draft);
     setZoneError(null);
   }
 
   function handleChangeName(text: string) {
     setName(text);
+    setPicked(false);
     setNameError(null);
     setZoneError(null);
+  }
+
+  function handlePick(product: Product) {
+    handleChangeName(product.name);
+    setPicked(true);
   }
 
   async function handleAdd() {
@@ -88,9 +94,9 @@ export function AddProductForm({
       setNameError(MESSAGES.empty);
       return;
     }
-    const zone = asksForZone ? chosenZone() : null;
+    const zone = asksForZone ? zoneChoice(zoneDraft, zones) : null;
     if (asksForZone && !zone) {
-      setZoneError(MESSAGES.noZone);
+      setZoneError(NO_ZONE_MESSAGE);
       return;
     }
     setSubmitting(true);
@@ -102,8 +108,7 @@ export function AddProductForm({
       if (result.ok) {
         setName('');
         setQuantity('');
-        setZoneId(null);
-        setNewZoneName('');
+        setZoneDraft(EMPTY_ZONE_DRAFT);
         onAdded();
         return;
       }
@@ -133,6 +138,13 @@ export function AddProductForm({
         editable={!submitting}
         onSubmitEditing={handleAdd}
       />
+      <ProductSuggestions
+        products={suggestions}
+        zones={zones}
+        listedProductIds={listedProductIds}
+        onPick={handlePick}
+        disabled={submitting}
+      />
       {knownZone ? (
         <ThemedText type="small" themeColor="textSecondary">
           {`Zone: ${knownZone.name}`}
@@ -147,34 +159,15 @@ export function AddProductForm({
         onSubmitEditing={handleAdd}
       />
       {asksForZone ? (
-        <View style={styles.zoneStep}>
-          <ThemedText type="smallBold">{`Zone for ${trimmedName}`}</ThemedText>
-          {zones.length > 0 ? (
-            <View
-              accessibilityRole="radiogroup"
-              accessibilityLabel={`Zone for ${trimmedName}`}
-              style={styles.chips}>
-              {zones.map((zone) => (
-                <Chip
-                  key={zone.id}
-                  label={zone.name}
-                  selected={zone.id === zoneId}
-                  onPress={() => handleChooseZone(zone.id)}
-                  disabled={submitting}
-                />
-              ))}
-            </View>
-          ) : null}
-          <TextField
-            label="New zone"
-            value={newZoneName}
-            onChangeText={handleChangeNewZone}
-            error={zoneError ?? undefined}
-            maxLength={ZONE_NAME_MAX_LENGTH}
-            editable={!submitting}
-            onSubmitEditing={handleAdd}
-          />
-        </View>
+        <ZonePicker
+          productName={trimmedName}
+          zones={zones}
+          draft={zoneDraft}
+          onChange={handleChangeZone}
+          onSubmit={handleAdd}
+          error={zoneError ?? undefined}
+          disabled={submitting}
+        />
       ) : null}
       {formError ? (
         <ThemedText
@@ -193,13 +186,5 @@ const styles = StyleSheet.create({
   form: {
     gap: Spacing.three,
     marginTop: Spacing.three,
-  },
-  zoneStep: {
-    gap: Spacing.two,
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
   },
 });

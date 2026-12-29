@@ -6,7 +6,7 @@ import { Alert, type AlertButton, Text } from 'react-native';
 
 import ListScreen from '@/app/(app)/(lists)/lists/[id]';
 import { Colors } from '@/constants/theme';
-import type { ListItem, NewListItem } from '@/lib/list-items';
+import type { ListItem, NewListItem, ZoneChoice } from '@/lib/list-items';
 import { sendWaitingMarks, startMarkSender } from '@/lib/mark-sender';
 import type { Product } from '@/lib/products';
 import type { RequestResult } from '@/lib/request';
@@ -28,6 +28,7 @@ const mockAddListItem = jest.fn<Promise<RequestResult<string, 'duplicate'>>, [Ne
 const mockSetItemQuantity = jest.fn<Promise<RequestResult<string | null>>, [string, string]>();
 const mockRemoveListItem = jest.fn<Promise<RequestResult<void>>, [string]>();
 const mockFetchProducts = jest.fn<Promise<RequestResult<Product[]>>, []>();
+const mockSetProductZone = jest.fn<Promise<RequestResult<Zone>>, [string, ZoneChoice]>();
 const mockFetchStore = jest.fn<Promise<RequestResult<Store | null>>, []>();
 
 let mockUserId: string | null = 'user-1';
@@ -94,6 +95,7 @@ jest.mock('@/lib/products', () => ({
   // The name matching is pure, so the screen is tested with the real one.
   ...jest.requireActual<typeof import('@/lib/products')>('@/lib/products'),
   fetchProducts: () => mockFetchProducts(),
+  setProductZone: (id: string, zone: ZoneChoice) => mockSetProductZone(id, zone),
 }));
 
 jest.mock('@/lib/store', () => ({
@@ -169,6 +171,7 @@ beforeEach(() => {
   mockSetItemQuantity.mockReset().mockResolvedValue({ ok: true, data: null });
   mockRemoveListItem.mockReset().mockResolvedValue({ ok: true, data: undefined });
   mockFetchProducts.mockReset().mockResolvedValue({ ok: true, data: [MILK] });
+  mockSetProductZone.mockReset().mockResolvedValue({ ok: true, data: BAKERY });
   mockFetchStore.mockReset().mockResolvedValue({ ok: true, data: STORE });
   mockSetItemMark.mockReset().mockResolvedValue({ data: true, error: null, status: 200 });
 });
@@ -393,6 +396,85 @@ describe('<ListScreen /> adding a remembered product', () => {
   });
 });
 
+describe('<ListScreen /> suggesting remembered products', () => {
+  const OAT_MILK: Product = { id: 'product-3', name: 'Oat milk', zoneId: BAKERY.id };
+  const MILK_BUTTON = { name: 'Milk, Dairy' };
+  const OAT_MILK_BUTTON = { name: 'Oat milk, Bakery' };
+
+  beforeEach(() => {
+    mockFetchProducts.mockResolvedValue({ ok: true, data: [MILK, OAT_MILK] });
+  });
+
+  test('picking one fills in its name, and Add uses its remembered zone', async () => {
+    await openList();
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText('Product'), 'mi');
+    await user.press(screen.getByRole('button', MILK_BUTTON));
+
+    expect(screen.getByLabelText('Product')).toHaveDisplayValue('Milk');
+    expect(screen.getByText('Zone: Dairy')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('New zone')).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', OAT_MILK_BUTTON)).not.toBeOnTheScreen();
+    expect(mockAddListItem).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText('Quantity (optional)'), '2');
+    await user.press(screen.getByRole('button', { name: 'Add' }));
+
+    expect(mockAddListItem).toHaveBeenCalledWith({
+      listId: 'list-1',
+      name: 'Milk',
+      quantity: '2',
+      zone: null,
+    });
+  });
+
+  test('editing the name after a pick brings the suggestions back', async () => {
+    await openList();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Product'), 'mi');
+    await user.press(screen.getByRole('button', MILK_BUTTON));
+
+    await user.clear(screen.getByLabelText('Product'));
+    await user.type(screen.getByLabelText('Product'), 'milk');
+
+    // A full name typed by hand may still be the start of a search for another product.
+    expect(screen.getByText('Zone: Dairy')).toBeOnTheScreen();
+    expect(screen.getByRole('button', OAT_MILK_BUTTON)).toBeOnTheScreen();
+  });
+
+  test('a product already on the list says so and cannot be picked', async () => {
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK_ITEM] });
+    await openList();
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText('Product'), 'mi');
+    const listed = screen.getByRole('button', { name: 'Milk, On this list' });
+    expect(listed).toBeDisabled();
+    await user.press(listed);
+
+    expect(screen.getByLabelText('Product')).toHaveDisplayValue('mi');
+    expect(screen.getByRole('button', OAT_MILK_BUTTON)).toBeEnabled();
+  });
+
+  test('a name that only resembles a remembered one can still be added as new', async () => {
+    await openList();
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText('Product'), 'mi');
+    expect(screen.getByRole('button', MILK_BUTTON)).toBeOnTheScreen();
+    await user.press(screen.getByRole('radio', { name: 'Bakery' }));
+    await user.press(screen.getByRole('button', { name: 'Add' }));
+
+    expect(mockAddListItem).toHaveBeenCalledWith({
+      listId: 'list-1',
+      name: 'mi',
+      quantity: '',
+      zone: { zoneId: BAKERY.id },
+    });
+  });
+});
+
 describe('<ListScreen /> adding a new product', () => {
   const NO_ZONE = 'Choose a zone or type a new one.';
 
@@ -561,6 +643,152 @@ describe('<ListScreen /> changing a quantity', () => {
     await screen.findByText('Changing the quantity needs a connection.');
     expectAssertiveAlert('Changing the quantity needs a connection.');
     expect(screen.getByLabelText('Quantity for Bread')).toHaveDisplayValue('5');
+  });
+});
+
+describe('<ListScreen /> changing the zone of a product', () => {
+  const MARKED_MILK: ListItem = {
+    ...MILK_ITEM,
+    mark: 'bought',
+    markedAt: '2026-12-29T12:00:00Z',
+  };
+  const PEAS_ITEM: ListItem = {
+    ...BREAD_ITEM,
+    id: 'item-3',
+    product: { id: 'product-4', name: 'Peas' },
+    zone: DAIRY,
+  };
+
+  beforeEach(() => {
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [MARKED_MILK, BREAD_ITEM, PEAS_ITEM] });
+  });
+
+  async function openPicker(product = 'Milk') {
+    await openList();
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole('button', { name: `Change zone for ${product}` }));
+    return user;
+  }
+
+  /** Later loads fail, so what is shown comes from the confirmed change alone. */
+  function goOffline() {
+    mockFetchListItems.mockResolvedValue({ ok: false, reason: 'offline' });
+    mockFetchProducts.mockResolvedValue({ ok: false, reason: 'offline' });
+    mockFetchStore.mockResolvedValue({ ok: false, reason: 'offline' });
+  }
+
+  test('moves it under the new heading with its quantity and mark, also if the refresh fails', async () => {
+    const user = await openPicker();
+    expect(screen.getByRole('radio', { name: 'Dairy' })).toBeChecked();
+
+    await user.press(screen.getByRole('radio', { name: 'Bakery' }));
+    goOffline();
+    await user.press(screen.getByRole('button', { name: 'Save' }));
+
+    expect(mockSetProductZone).toHaveBeenCalledTimes(1);
+    expect(mockSetProductZone).toHaveBeenCalledWith('product-1', { zoneId: BAKERY.id });
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(shownOutline()).toEqual(['Dairy', 'Peas', 'Bakery', 'Milk', 'Bread']);
+    expect(screen.getByLabelText('Milk, Bakery, Bought')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Quantity for Milk' })).toHaveTextContent('2');
+
+    // The add form knows the new zone as well.
+    await user.type(screen.getByLabelText('Product'), 'milk');
+    expect(screen.getByText('Zone: Bakery')).toBeOnTheScreen();
+  });
+
+  test('closes the picker before a slow refresh has answered', async () => {
+    const user = await openPicker();
+    await user.press(screen.getByRole('radio', { name: 'Bakery' }));
+    mockFetchListItems.mockReturnValue(new Promise(() => {}));
+
+    await user.press(screen.getByRole('button', { name: 'Save' }));
+
+    expect(shownOutline()).toEqual(['Dairy', 'Peas', 'Bakery', 'Milk', 'Bread']);
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeOnTheScreen();
+  });
+
+  test('to a new zone puts it last, and a zone without products loses its heading', async () => {
+    const FROZEN: Zone = { id: 'zone-3', name: 'Frozen', position: 3 };
+    mockSetProductZone.mockResolvedValue({ ok: true, data: FROZEN });
+    const user = await openPicker('Bread');
+
+    await user.type(screen.getByLabelText('New zone'), 'Frozen');
+    expect(screen.getByRole('radio', { name: 'Bakery' })).not.toBeChecked();
+    mockFetchListItems.mockResolvedValue({
+      ok: true,
+      data: [MARKED_MILK, { ...BREAD_ITEM, zone: FROZEN }, PEAS_ITEM],
+    });
+    mockFetchStore.mockResolvedValue({
+      ok: true,
+      data: { ...STORE, zones: [DAIRY, BAKERY, FROZEN] },
+    });
+    await user.press(screen.getByRole('button', { name: 'Save' }));
+
+    expect(mockSetProductZone).toHaveBeenCalledWith('product-2', { newZoneName: 'Frozen' });
+    expect(shownOutline()).toEqual(['Dairy', 'Milk', 'Peas', 'Frozen', 'Bread']);
+
+    // No row picker is open, so this is the add form's choice.
+    await user.type(screen.getByLabelText('Product'), 'Ice cream');
+    expect(screen.getByRole('radio', { name: 'Frozen' })).toBeOnTheScreen();
+  });
+
+  test('saving the zone it is already in sends nothing and closes the picker', async () => {
+    const user = await openPicker();
+
+    await user.press(screen.getByRole('button', { name: 'Save' }));
+
+    expect(mockSetProductZone).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeOnTheScreen();
+  });
+
+  test('with no zone chosen it is refused on the field', async () => {
+    const user = await openPicker();
+
+    await user.type(screen.getByLabelText('New zone'), 'F');
+    await user.clear(screen.getByLabelText('New zone'));
+    await user.press(screen.getByRole('button', { name: 'Save' }));
+
+    expect(screen.getByText('Choose a zone or type a new one.')).toBeOnTheScreen();
+    expect(mockSetProductZone).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['offline', 'Changing the zone needs a connection.', 1],
+    ['error', "Couldn't change the zone. Try again.", 2],
+  ] as const)('%s keeps the choice and says why', async (reason, message, loads) => {
+    mockSetProductZone.mockResolvedValue({ ok: false, reason });
+    const user = await openPicker();
+
+    await user.press(screen.getByRole('radio', { name: 'Bakery' }));
+    await user.press(screen.getByRole('button', { name: 'Save' }));
+
+    await screen.findByText(message);
+    expectAssertiveAlert(message);
+    expect(screen.getByRole('radio', { name: 'Bakery' })).toBeChecked();
+    expect(screen.getByLabelText('Milk, Dairy, Bought')).toBeOnTheScreen();
+    // After an error the zone may be gone, so the items and zones are loaded again.
+    expect(mockFetchListItems).toHaveBeenCalledTimes(loads);
+    expect(mockFetchStore).toHaveBeenCalledTimes(loads);
+  });
+
+  test('one editor is open at a time', async () => {
+    const user = await openPicker();
+
+    await user.press(screen.getByRole('button', { name: 'Quantity for Bread' }));
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    expect(screen.getAllByRole('button', { name: 'Save' })).toHaveLength(1);
+
+    await user.press(screen.getByRole('button', { name: 'Change zone for Milk' }));
+    expect(screen.getAllByRole('button', { name: 'Save' })).toHaveLength(1);
+    expect(screen.getByRole('radio', { name: 'Dairy' })).toBeChecked();
+  });
+
+  test('waits for the zones to load', async () => {
+    mockFetchStore.mockResolvedValue({ ok: false, reason: 'offline' });
+    await openList();
+
+    expect(await screen.findByRole('button', { name: 'Change zone for Milk' })).toBeDisabled();
   });
 });
 

@@ -4,9 +4,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchListItems, type ListItem } from '@/lib/list-items';
 import { subscribeDelivered } from '@/lib/mark-sender';
 import { fetchProducts, type Product } from '@/lib/products';
-import { readOpenedList, removeSavedItem, saveOpenedList } from '@/lib/saved-lists';
+import {
+  moveSavedProduct,
+  readOpenedList,
+  removeSavedItem,
+  saveOpenedList,
+} from '@/lib/saved-lists';
 import { confirmSession } from '@/lib/session-check';
 import type { ShoppingList } from '@/lib/shopping-lists';
+import type { Zone } from '@/lib/store';
 import { applyMarks, readWaitingMarks, subscribe, type WaitingMark } from '@/lib/waiting-marks';
 
 export type ListItemsState = 'loading' | 'ready' | 'offline' | 'error';
@@ -32,6 +38,8 @@ export type ListItemsValue = {
   refresh(): Promise<void>;
   /** Leaves out an item the account confirmed as removed, here and on the device. */
   removeItem(itemId: string): void;
+  /** Puts a product in the zone the account confirmed, on its item and among the products. */
+  moveProduct(productId: string, zone: Zone): void;
 };
 
 /** `loaded` is false for the saved copy, which does not need to be saved again. */
@@ -152,6 +160,26 @@ export function useListItems(
     );
   }
 
+  function moveProduct(productId: string, zone: Zone) {
+    // Rows that came from the saved copy are not saved by the effect above.
+    moveSavedProduct(userId, listId, productId, zone);
+    setRows(
+      (current) =>
+        current && {
+          ...current,
+          items: current.items.map((item) =>
+            item.product.id === productId ? { ...item, zone } : item
+          ),
+        }
+    );
+    setProducts(
+      (current) =>
+        current?.map((product) =>
+          product.id === productId ? { ...product, zoneId: zone.id } : product
+        ) ?? null
+    );
+  }
+
   return {
     state,
     items: rows && applyMarks(rows.items, waiting),
@@ -159,5 +187,6 @@ export function useListItems(
     reload,
     refresh,
     removeItem,
+    moveProduct,
   };
 }

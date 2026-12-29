@@ -9,6 +9,10 @@ import type { Mark } from '@/lib/waiting-marks';
 type SwipeableProps = {
   ref: { current: { close: () => void } | null };
   enabled: boolean;
+  dragOffsetFromLeft: number;
+  dragOffsetFromRight: number;
+  leftThreshold: number;
+  rightThreshold: number;
   renderLeftActions: () => ReactNode;
   renderRightActions: () => ReactNode;
   onSwipeableWillOpen: (direction: SwipeDirection) => void;
@@ -148,6 +152,17 @@ describe('<SwipeToMark />', () => {
 
     expect(onMark).not.toHaveBeenCalled();
     expect(mockClose).toHaveBeenCalledTimes(1);
+  });
+
+  // Only a device shows how a swipe feels; this keeps the library's defaults (10, and half the label)
+  // from coming back, with which scrolling marked items.
+  test('needs a clear sideways pull, the same both ways', async () => {
+    await render(<Row initialMark={null} />);
+
+    expect(mockSwipeable.dragOffsetFromLeft).toBeGreaterThanOrEqual(20);
+    expect(mockSwipeable.dragOffsetFromRight).toBe(-mockSwipeable.dragOffsetFromLeft);
+    expect(mockSwipeable.leftThreshold).toBeGreaterThanOrEqual(80);
+    expect(mockSwipeable.rightThreshold).toBe(mockSwipeable.leftThreshold);
   });
 
   test('passes on that marking is off', async () => {
