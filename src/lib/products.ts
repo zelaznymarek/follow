@@ -1,5 +1,7 @@
 import type { Tables } from '@/lib/database.types';
+import type { ZoneChoice } from '@/lib/list-items';
 import { type RequestResult, run } from '@/lib/request';
+import type { Zone } from '@/lib/store';
 import { getSupabase } from '@/lib/supabase';
 
 /** Longest product name; matches the database check on `products.name`. */
@@ -35,6 +37,28 @@ export function fetchProducts(): Promise<RequestResult<Product[]>> {
         // postgrest-js otherwise retries a failed GET 3 times (1 s, 2 s, 4 s) before reporting offline.
         .retry(false),
     (rows) => rows.map(toProduct)
+  );
+}
+
+/**
+ * Moves a remembered product to another zone in one database call, creating the zone when it is new, and
+ * returns the zone it is in now. Every list with the product follows.
+ */
+export function setProductZone(
+  productId: string,
+  zone: NonNullable<ZoneChoice>
+): Promise<RequestResult<Zone>> {
+  return run(
+    'products',
+    'setProductZone',
+    () =>
+      getSupabase().rpc('set_product_zone', {
+        p_product_id: productId,
+        ...('zoneId' in zone
+          ? { p_zone_id: zone.zoneId }
+          : { p_new_zone_name: zone.newZoneName.trim() }),
+      }),
+    ({ id, name, position }) => ({ id, name, position })
   );
 }
 

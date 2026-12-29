@@ -1,4 +1,10 @@
-import { fetchProducts, findProduct, type Product, suggestProducts } from '@/lib/products';
+import {
+  fetchProducts,
+  findProduct,
+  type Product,
+  setProductZone,
+  suggestProducts,
+} from '@/lib/products';
 
 type Response = { data: unknown; error: unknown; status: number };
 
@@ -21,9 +27,10 @@ function fakeQuery(settled: Promise<Response>) {
 
 let query: ReturnType<typeof fakeQuery>;
 const mockFrom = jest.fn();
+const mockRpc = jest.fn();
 
 jest.mock('@/lib/supabase', () => ({
-  getSupabase: () => ({ from: mockFrom }),
+  getSupabase: () => ({ from: mockFrom, rpc: mockRpc }),
 }));
 
 function respond(response: Response) {
@@ -37,6 +44,7 @@ function argsOf(method: string) {
 
 beforeEach(() => {
   mockFrom.mockReset();
+  mockRpc.mockReset();
 });
 
 describe('fetchProducts', () => {
@@ -62,6 +70,30 @@ describe('fetchProducts', () => {
         { id: 'product-2', name: 'Milk', zoneId: 'zone-1' },
       ],
     });
+  });
+});
+
+describe('setProductZone', () => {
+  const FROZEN_ROW = {
+    id: 'zone-3',
+    name: 'Frozen',
+    position: 3,
+    store_id: 'store-1',
+    user_id: 'user-1',
+    created_at: '2026-12-29T12:00:00Z',
+  };
+
+  test.each([
+    [{ zoneId: 'zone-3' }, { p_product_id: 'product-2', p_zone_id: 'zone-3' }],
+    [{ newZoneName: ' Frozen ' }, { p_product_id: 'product-2', p_new_zone_name: 'Frozen' }],
+  ])('%j moves the product and returns its zone', async (zone, args) => {
+    mockRpc.mockResolvedValue({ data: FROZEN_ROW, error: null, status: 200 });
+
+    const result = await setProductZone('product-2', zone);
+
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+    expect(mockRpc).toHaveBeenCalledWith('set_product_zone', args);
+    expect(result).toEqual({ ok: true, data: { id: 'zone-3', name: 'Frozen', position: 3 } });
   });
 });
 

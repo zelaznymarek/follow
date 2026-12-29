@@ -97,12 +97,13 @@ const OLD_SAVED_ITEMS: ListItem[] = SAMPLE_ITEMS.map((item) => ({
 }));
 
 /** The longest zone name the database accepts (40 characters). */
-const LONG_ZONE_ITEMS: ListItem[] = [
-  {
-    ...SAMPLE_ITEMS[0],
-    zone: { id: 'zone-7', name: 'Ready meals, soups and salads by the end', position: 7 },
-  },
-];
+const LONG_ZONE: Zone = {
+  id: 'zone-7',
+  name: 'Ready meals, soups and salads by the end',
+  position: 7,
+};
+
+const LONG_ZONE_ITEMS: ListItem[] = [{ ...SAMPLE_ITEMS[0], zone: LONG_ZONE }];
 
 const MARKED_ITEMS: ListItem[] = [
   { ...SAMPLE_ITEMS[0], mark: 'bought', markedAt: '2026-11-20T12:00:00Z' },
@@ -140,7 +141,17 @@ async function removeNothing() {
   return null;
 }
 
-const ITEM_ACTIONS = { onMark: noop, onSetQuantity: setNoQuantity, onRemove: removeNothing };
+async function changeNoZone() {
+  return { ok: true, data: SAMPLE_ZONES[0] } as const;
+}
+
+const ITEM_ACTIONS = {
+  zones: SAMPLE_ZONES,
+  onMark: noop,
+  onSetQuantity: setNoQuantity,
+  onChangeZone: changeNoZone,
+  onRemove: removeNothing,
+};
 
 /**
  * Dev-only page showing every state of My lists, a list's products and the shared components. Meant for web
@@ -201,13 +212,46 @@ function KitchenSink() {
             <ListItemsView
               items={MARKED_ITEMS}
               {...ITEM_ACTIONS}
-              initialEditingId="item-2"
+              initialEditing={{ itemId: 'item-2', field: 'quantity' }}
               initialError={{ itemId: 'item-1', message: 'Removing needs a connection.' }}
             />
           </View>
           <View style={styles.column}>
             <ThemedText type="smallBold">Editing a quantity</ThemedText>
-            <ListItemsView items={SAMPLE_ITEMS} {...ITEM_ACTIONS} initialEditingId="item-3" />
+            <ListItemsView
+              items={SAMPLE_ITEMS}
+              {...ITEM_ACTIONS}
+              initialEditing={{ itemId: 'item-3', field: 'quantity' }}
+            />
+          </View>
+          <View style={styles.column}>
+            <ThemedText type="smallBold">Changing a zone, with an error</ThemedText>
+            <ListItemsView
+              items={SAMPLE_ITEMS}
+              {...ITEM_ACTIONS}
+              initialEditing={{ itemId: 'item-1', field: 'zone' }}
+              initialError={{ itemId: 'item-1', message: 'Changing the zone needs a connection.' }}
+            />
+          </View>
+          <View style={styles.column}>
+            <ThemedText type="smallBold">Changing a zone, long zone name</ThemedText>
+            <ListItemsView
+              items={LONG_ZONE_ITEMS}
+              {...ITEM_ACTIONS}
+              zones={[...SAMPLE_ZONES, LONG_ZONE]}
+              initialEditing={{ itemId: 'item-1', field: 'zone' }}
+            />
+          </View>
+          <View style={styles.column}>
+            <ThemedText type="smallBold">Long quantity</ThemedText>
+            <ListItemsView
+              items={[{ ...SAMPLE_ITEMS[0], quantity: '2 packs of 6 x 1,5 l' }]}
+              {...ITEM_ACTIONS}
+            />
+          </View>
+          <View style={styles.column}>
+            <ThemedText type="smallBold">Zones not loaded</ThemedText>
+            <ListItemsView items={SAMPLE_ITEMS.slice(0, 1)} {...ITEM_ACTIONS} zones={null} />
           </View>
           <View style={styles.column}>
             <ThemedText type="smallBold">Row error</ThemedText>

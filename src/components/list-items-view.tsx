@@ -6,16 +6,29 @@ import { Card } from '@/components/card';
 import { SwipeToMark } from '@/components/swipe-to-mark';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
+import {
+  EMPTY_ZONE_DRAFT,
+  NO_ZONE_MESSAGE,
+  type ZoneDraft,
+  ZonePicker,
+  zoneChoice,
+} from '@/components/zone-picker';
 import { Spacing } from '@/constants/theme';
-import { type ListItem, QUANTITY_MAX_LENGTH } from '@/lib/list-items';
+import { type ListItem, QUANTITY_MAX_LENGTH, type ZoneChoice } from '@/lib/list-items';
 import { MARK_LABELS } from '@/lib/mark-steps';
 import type { RequestResult } from '@/lib/request';
+import type { Zone } from '@/lib/store';
 import type { Mark } from '@/lib/waiting-marks';
 import { groupByZone } from '@/lib/zone-groups';
 
 const QUANTITY_MESSAGES = {
   offline: 'Changing the quantity needs a connection.',
   error: "Couldn't change the quantity. Try again.",
+} as const;
+
+const ZONE_MESSAGES = {
+  offline: 'Changing the zone needs a connection.',
+  error: "Couldn't change the zone. Try again.",
 } as const;
 
 const REMOVE_MESSAGES = {
@@ -35,16 +48,27 @@ const MARK_ACTIONS: { name: string; label: string; mark: Mark }[] = [
   { name: 'clear', label: 'Clear mark', mark: null },
 ];
 
+/** What is being edited in a row. */
+type EditedField = 'quantity' | 'zone';
+
 export type ListItemsViewProps = {
   items: ListItem[];
+  /** The store's zones in route order; `null` until they are loaded. */
+  zones: Zone[] | null;
   /** Marks the item, or clears its mark with `null`. */
   onMark: (item: ListItem, mark: Mark) => void;
   /** Saves a typed quantity (blank clears it); resolves once `items` are up to date. */
   onSetQuantity: (item: ListItem, quantity: string) => Promise<RequestResult<string | null>>;
+  /**
+   * Moves the item's product to another zone. Resolves as soon as `items` show the new zone, without
+   * waiting for a reload: the row is mounted anew under its new heading, and its picker must be closed
+   * by then.
+   */
+  onChangeZone: (item: ListItem, zone: NonNullable<ZoneChoice>) => Promise<RequestResult<Zone>>;
   /** Asks and removes the item; resolves once `items` are up to date, with `null` when cancelled. */
   onRemove: (item: ListItem) => Promise<RequestResult<void> | null>;
   /** Starts with this row in edit mode; only for the kitchen sink. */
-  initialEditingId?: string;
+  initialEditing?: { itemId: string; field: EditedField };
   /** Starts with an error on one row; only for the kitchen sink. */
   initialError?: { itemId: string; message: string };
 };
@@ -55,13 +79,15 @@ export type ListItemsViewProps = {
  */
 export function ListItemsView({
   items,
+  zones,
   onMark,
   onSetQuantity,
+  onChangeZone,
   onRemove,
-  initialEditingId,
+  initialEditing,
   initialError,
 }: ListItemsViewProps) {
-  const [editingId, setEditingId] = useState<string | null>(initialEditingId ?? null);
+  const [editing, setEditing] = useState(initialEditing ?? null);
 
   if (items.length === 0) {
     return <ThemedText themeColor="textSecondary">No products yet</ThemedText>;
@@ -76,12 +102,16 @@ export function ListItemsView({
             <ItemRow
               key={item.id}
               item={item}
-              editing={item.id === editingId}
-              onEdit={() => setEditingId(item.id)}
+              zones={zones}
+              editing={editing?.itemId === item.id ? editing.field : null}
+              onEdit={(field) => setEditing({ itemId: item.id, field })}
               // Another row may have been opened while this one was saving; that one stays open.
-              onClose={() => setEditingId((current) => (current === item.id ? null : current))}
+              onClose={() =>
+                setEditing((current) => (current?.itemId === item.id ? null : current))
+              }
               onMark={onMark}
               onSetQuantity={onSetQuantity}
+              onChangeZone={onChangeZone}
               onRemove={onRemove}
               initialError={initialError?.itemId === item.id ? initialError.message : null}
             />
@@ -92,35 +122,52 @@ export function ListItemsView({
   );
 }
 
-type ItemRowProps = Pick<ListItemsViewProps, 'onMark' | 'onSetQuantity' | 'onRemove'> & {
+type ItemRowProps = Pick<
+  ListItemsViewProps,
+  'zones' | 'onMark' | 'onSetQuantity' | 'onChangeZone' | 'onRemove'
+> & {
   item: ListItem;
-  editing: boolean;
-  onEdit: () => void;
+  editing: EditedField | null;
+  onEdit: (field: EditedField) => void;
   onClose: () => void;
   initialError: string | null;
 };
 
 function ItemRow({
   item,
+  zones,
   editing,
   onEdit,
   onClose,
   onMark,
   onSetQuantity,
+  onChangeZone,
   onRemove,
   initialError,
 }: ItemRowProps) {
   const [quantity, setQuantity] = useState(item.quantity ?? '');
+  const [zoneDraft, setZoneDraft] = useState<ZoneDraft>({
+    ...EMPTY_ZONE_DRAFT,
+    zoneId: item.zone.id,
+  });
+  const [zoneError, setZoneError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState(initialError);
 
   const quantityLabel = `Quantity for ${item.product.name}`;
 
-  function handleEdit() {
+  function handleEdit(field: EditedField) {
     setQuantity(item.quantity ?? '');
+    setZoneDraft({ ...EMPTY_ZONE_DRAFT, zoneId: item.zone.id });
+    setZoneError(null);
     setError(null);
-    onEdit();
+    onEdit(field);
+  }
+
+  function handleChangeZoneDraft(draft: ZoneDraft) {
+    setZoneDraft(draft);
+    setZoneError(null);
   }
 
   function handleCancel() {
@@ -128,7 +175,7 @@ function ItemRow({
     onClose();
   }
 
-  async function handleSave() {
+  async function handleSaveQuantity() {
     if (saving) {
       return;
     }
@@ -140,6 +187,33 @@ function ItemRow({
         onClose();
       } else {
         setError(QUANTITY_MESSAGES[result.reason]);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSaveZone() {
+    if (saving) {
+      return;
+    }
+    const zone = zoneChoice(zoneDraft, zones ?? []);
+    if (!zone) {
+      setZoneError(NO_ZONE_MESSAGE);
+      return;
+    }
+    if ('zoneId' in zone && zone.zoneId === item.zone.id) {
+      onClose();
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await onChangeZone(item, zone);
+      if (result.ok) {
+        onClose();
+      } else {
+        setError(ZONE_MESSAGES[result.reason]);
       }
     } finally {
       setSaving(false);
@@ -234,17 +308,34 @@ function ItemRow({
       )}
       {editing ? (
         <>
-          <TextField
-            label={quantityLabel}
-            value={quantity}
-            onChangeText={setQuantity}
-            maxLength={QUANTITY_MAX_LENGTH}
-            editable={!saving}
-            onSubmitEditing={handleSave}
-          />
+          {editing === 'quantity' ? (
+            <TextField
+              label={quantityLabel}
+              value={quantity}
+              onChangeText={setQuantity}
+              maxLength={QUANTITY_MAX_LENGTH}
+              editable={!saving}
+              onSubmitEditing={handleSaveQuantity}
+            />
+          ) : (
+            <ZonePicker
+              productName={item.product.name}
+              zones={zones ?? []}
+              draft={zoneDraft}
+              onChange={handleChangeZoneDraft}
+              onSubmit={handleSaveZone}
+              error={zoneError ?? undefined}
+              disabled={saving}
+              onCard
+            />
+          )}
           <View style={styles.actions}>
             <View style={styles.action}>
-              <Button title="Save" onPress={handleSave} loading={saving} />
+              <Button
+                title="Save"
+                onPress={editing === 'quantity' ? handleSaveQuantity : handleSaveZone}
+                loading={saving}
+              />
             </View>
             <View style={styles.action}>
               <Button title="Cancel" onPress={handleCancel} disabled={saving} variant="secondary" />
@@ -253,17 +344,28 @@ function ItemRow({
         </>
       ) : (
         <View style={styles.actions}>
-          <View style={styles.action}>
+          <View style={styles.rowAction}>
             <Button
               title={item.quantity ?? 'Add quantity'}
               accessibilityLabel={quantityLabel}
               accessibilityValue={item.quantity ?? undefined}
-              onPress={handleEdit}
+              onPress={() => handleEdit('quantity')}
               disabled={saving || removing}
               variant="secondary"
+              compact
             />
           </View>
-          <View style={styles.action}>
+          <View style={styles.rowAction}>
+            <Button
+              title="Zone"
+              accessibilityLabel={`Change zone for ${item.product.name}`}
+              onPress={() => handleEdit('zone')}
+              disabled={saving || removing || !zones}
+              variant="secondary"
+              compact
+            />
+          </View>
+          <View style={styles.rowAction}>
             <Button
               title="Remove"
               accessibilityLabel={`Remove ${item.product.name}`}
@@ -271,6 +373,7 @@ function ItemRow({
               disabled={saving}
               loading={removing}
               variant="secondary"
+              compact
             />
           </View>
         </View>
@@ -313,5 +416,10 @@ const styles = StyleSheet.create({
   },
   action: {
     flex: 1,
+  },
+  // As wide as its text needs, so three fit next to each other on a phone.
+  rowAction: {
+    flexGrow: 1,
+    flexShrink: 1,
   },
 });

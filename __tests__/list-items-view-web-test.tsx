@@ -35,7 +35,9 @@ function List() {
         onMark(next);
         setMark(next);
       }}
+      zones={[]}
       onSetQuantity={async () => ({ ok: true, data: null })}
+      onChangeZone={async () => ({ ok: false, reason: 'error' })}
       onRemove={async () => null}
     />
   );
@@ -86,13 +88,16 @@ describe('<ListItemsView /> on web', () => {
     expect(screen.getByRole('header', { name: 'Dairy' })).toBeOnTheScreen();
   });
 
-  test('the buttons are off while the quantity is being edited', async () => {
-    await render(<List />);
-    const user = userEvent.setup();
+  test.each(['Quantity for Milk', 'Change zone for Milk'])(
+    'the buttons are off after pressing %j',
+    async (name) => {
+      await render(<List />);
+      const user = userEvent.setup();
 
-    await user.press(screen.getByRole('button', { name: 'Quantity for Milk' }));
+      await user.press(screen.getByRole('button', { name }));
 
-    expect(markButton('Bought')).toBeDisabled();
-    expect(markButton('Unavailable')).toBeDisabled();
-  });
+      expect(markButton('Bought')).toBeDisabled();
+      expect(markButton('Unavailable')).toBeDisabled();
+    }
+  );
 });

@@ -459,27 +459,27 @@ delay or memoisation is needed. The products request does not change.
 
 #### Automated
 
-- [x] 2.1 Database tests pass on the local stack: `npx supabase test db`
-- [x] 2.2 `src/lib/database.types.ts` contains `set_product_zone` after `sh scripts/gen-types.sh`
-- [x] 2.3 Type checking passes: `npx tsc --noEmit`
+- [x] 2.1 Database tests pass on the local stack: `npx supabase test db` — 88a9ed2
+- [x] 2.2 `src/lib/database.types.ts` contains `set_product_zone` after `sh scripts/gen-types.sh` — 88a9ed2
+- [x] 2.3 Type checking passes: `npx tsc --noEmit` — 88a9ed2
 
 #### Manual
 
-- [x] 2.4 The schema backup exists and the dry run lists only the `set_product_zone` migration, before the push is approved
-- [x] 2.5 After the push, `migration list --remote` shows the migration, and the installed app still opens a list and adds a product
+- [x] 2.4 The schema backup exists and the dry run lists only the `set_product_zone` migration, before the push is approved — 88a9ed2
+- [x] 2.5 After the push, `migration list --remote` shows the migration, and the installed app still opens a list and adds a product — 88a9ed2
 
 ### Phase 3: Change zone on the item row
 
 #### Automated
 
-- [ ] 3.1 Data, hook, view and screen tests pass: `npx jest products-test use-list-items list-items-view list-screen`
-- [ ] 3.2 Existing add form tests pass with only the changes this plan names
-- [ ] 3.3 All checks pass: `/verify` (Biome, `tsc --noEmit`, Jest)
+- [x] 3.1 Data, hook, view and screen tests pass: `npx jest products-test use-list-items list-items-view list-screen`
+- [x] 3.2 Existing add form tests pass with only the changes this plan names
+- [x] 3.3 All checks pass: `/verify` (Biome, `tsc --noEmit`, Jest)
 
 #### Manual
 
-- [ ] 3.4 On `/kitchen-sink`, all row and picker states look right in light and dark mode, at phone (390 px) and desktop width, with the three buttons readable
-- [ ] 3.5 On the web dev server: move a product to an existing zone and to a new one; it changes heading at once, a second list with it shows the new zone, and the new zone is last on the Store tab
+- [x] 3.4 On `/kitchen-sink`, all row and picker states look right in light and dark mode, at phone (390 px) and desktop width, with the three buttons readable
+- [x] 3.5 On the web dev server: move a product to an existing zone and to a new one; it changes heading at once, a second list with it shows the new zone, and the new zone is last on the Store tab
 
 ### Phase 4: Device check and rollout
 
