@@ -272,6 +272,18 @@ describe('moving a product to another zone', () => {
     expect(readOpenedList('user-1', 'list-1')?.items).toEqual(MOVED);
   });
 
+  test('is kept in the saved copy also when the items have not loaded since', async () => {
+    const { unmount } = await renderItems();
+    await unmount();
+    mockFetchListItems.mockResolvedValue({ ok: false, reason: 'offline' });
+    const { result } = await renderItems();
+
+    await act(async () => result.current.moveProduct('product-1', BAKERY));
+
+    expect(result.current.items).toEqual(MOVED);
+    expect(readOpenedList('user-1', 'list-1')?.items).toEqual(MOVED);
+  });
+
   test('is not undone by an older load that answers later, or by a failed refresh', async () => {
     const { result } = await renderItems();
     const answerOldLoad = hold(mockFetchListItems);

@@ -51,13 +51,15 @@ export function setProductZone(
   return run(
     'products',
     'setProductZone',
-    () =>
-      getSupabase().rpc('set_product_zone', {
-        p_product_id: productId,
-        ...('zoneId' in zone
-          ? { p_zone_id: zone.zoneId }
-          : { p_new_zone_name: zone.newZoneName.trim() }),
-      }),
+    (signal) =>
+      getSupabase()
+        .rpc('set_product_zone', {
+          p_product_id: productId,
+          ...('zoneId' in zone
+            ? { p_zone_id: zone.zoneId }
+            : { p_new_zone_name: zone.newZoneName.trim() }),
+        })
+        .abortSignal(signal),
     ({ id, name, position }) => ({ id, name, position })
   );
 }

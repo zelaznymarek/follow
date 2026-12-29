@@ -728,7 +728,8 @@ describe('<ListScreen /> changing the zone of a product', () => {
     expect(mockSetProductZone).toHaveBeenCalledWith('product-2', { newZoneName: 'Frozen' });
     expect(shownOutline()).toEqual(['Dairy', 'Milk', 'Peas', 'Frozen', 'Bread']);
 
-    await user.press(screen.getByRole('button', { name: 'Change zone for Milk' }));
+    // No row picker is open, so this is the add form's choice.
+    await user.type(screen.getByLabelText('Product'), 'Ice cream');
     expect(screen.getByRole('radio', { name: 'Frozen' })).toBeOnTheScreen();
   });
 

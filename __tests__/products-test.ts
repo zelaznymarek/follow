@@ -5,6 +5,7 @@ import {
   setProductZone,
   suggestProducts,
 } from '@/lib/products';
+import { LOAD_TIMEOUT_MS } from '@/lib/request';
 
 type Response = { data: unknown; error: unknown; status: number };
 
@@ -16,7 +17,7 @@ function fakeQuery(settled: Promise<Response>) {
     then: (resolve: (value: Response) => unknown, reject: (reason: unknown) => unknown) =>
       settled.then(resolve, reject),
   };
-  for (const method of ['select', 'order', 'retry']) {
+  for (const method of ['select', 'order', 'retry', 'abortSignal']) {
     builder[method] = (...args: unknown[]) => {
       calls.push({ method, args });
       return builder;
@@ -36,6 +37,12 @@ jest.mock('@/lib/supabase', () => ({
 function respond(response: Response) {
   query = fakeQuery(Promise.resolve(response));
   mockFrom.mockReturnValue(query.builder);
+}
+
+/** The same for a database function; a call that never answers is given as a pending promise. */
+function respondToRpc(settled: Promise<Response>) {
+  query = fakeQuery(settled);
+  mockRpc.mockReturnValue(query.builder);
 }
 
 function argsOf(method: string) {
@@ -87,13 +94,31 @@ describe('setProductZone', () => {
     [{ zoneId: 'zone-3' }, { p_product_id: 'product-2', p_zone_id: 'zone-3' }],
     [{ newZoneName: ' Frozen ' }, { p_product_id: 'product-2', p_new_zone_name: 'Frozen' }],
   ])('%j moves the product and returns its zone', async (zone, args) => {
-    mockRpc.mockResolvedValue({ data: FROZEN_ROW, error: null, status: 200 });
+    respondToRpc(Promise.resolve({ data: FROZEN_ROW, error: null, status: 200 }));
 
     const result = await setProductZone('product-2', zone);
 
     expect(mockRpc).toHaveBeenCalledTimes(1);
     expect(mockRpc).toHaveBeenCalledWith('set_product_zone', args);
     expect(result).toEqual({ ok: true, data: { id: 'zone-3', name: 'Frozen', position: 3 } });
+  });
+
+  // Otherwise a request still waiting to be sent moves the product after the user was told it did not.
+  test('is cancelled when it is reported as offline', async () => {
+    jest.useFakeTimers();
+    try {
+      respondToRpc(new Promise(() => {}));
+
+      const result = setProductZone('product-2', { zoneId: 'zone-3' });
+      const [[signal]] = argsOf('abortSignal') as [[AbortSignal]];
+      expect(signal.aborted).toBe(false);
+      jest.advanceTimersByTime(LOAD_TIMEOUT_MS);
+
+      expect(await result).toEqual({ ok: false, reason: 'offline' });
+      expect(signal.aborted).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 

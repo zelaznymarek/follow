@@ -4,7 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchListItems, type ListItem } from '@/lib/list-items';
 import { subscribeDelivered } from '@/lib/mark-sender';
 import { fetchProducts, type Product } from '@/lib/products';
-import { readOpenedList, removeSavedItem, saveOpenedList } from '@/lib/saved-lists';
+import {
+  moveSavedProduct,
+  readOpenedList,
+  removeSavedItem,
+  saveOpenedList,
+} from '@/lib/saved-lists';
 import { confirmSession } from '@/lib/session-check';
 import type { ShoppingList } from '@/lib/shopping-lists';
 import type { Zone } from '@/lib/store';
@@ -156,6 +161,8 @@ export function useListItems(
   }
 
   function moveProduct(productId: string, zone: Zone) {
+    // Rows that came from the saved copy are not saved by the effect above.
+    moveSavedProduct(userId, listId, productId, zone);
     setRows(
       (current) =>
         current && {

@@ -429,6 +429,13 @@ delay or memoisation is needed. The products request does not change.
 - Database rollback, if ever needed: a new migration that drops the function, the grant and the policy. Zones already
   changed remain valid.
 
+## Addendum: swiping while scrolling
+
+During the Phase 4 device check the user reported that scrolling moved rows sideways and sometimes marked them. At
+their request `e6ece80` made swiping less sensitive (`src/components/swipe-to-mark.tsx`): a row follows the finger
+after 20 points sideways instead of 10, and is marked after a pull of 80 points instead of half the label's width.
+The problem dates from S-05, so it was outside this plan. The user confirmed the result on the Pixel 5.
+
 ## References
 
 - Related research: `context/changes/product-memory-search/research.md`
