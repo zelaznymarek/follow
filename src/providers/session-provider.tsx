@@ -7,7 +7,9 @@ import {
 import { createContext, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { VALIDATION_MESSAGES } from '@/lib/auth-validation';
+import { sendWaitingMarks } from '@/lib/mark-sender';
 import { getSupabase, SUPABASE_STORAGE_KEY } from '@/lib/supabase';
+import { readWaitingMarks } from '@/lib/waiting-marks';
 
 export type SessionStatus = 'loading' | 'signed-in' | 'signed-out';
 
@@ -15,6 +17,8 @@ export type AuthResult = { ok: true } | { ok: false; message: string };
 
 export type SessionContextValue = {
   status: SessionStatus;
+  /** `null` when signed out, or when the stored session has no usable id; then nothing is kept on the device. */
+  userId: string | null;
   email: string | null;
   signIn(email: string, password: string): Promise<AuthResult>;
   register(email: string, password: string): Promise<AuthResult>;
@@ -23,13 +27,13 @@ export type SessionContextValue = {
 
 export const SessionContext = createContext<SessionContextValue | null>(null);
 
-type AuthState = { status: SessionStatus; email: string | null };
+type AuthState = Pick<SessionContextValue, 'status' | 'userId' | 'email'>;
 
-const LOADING: AuthState = { status: 'loading', email: null };
-const SIGNED_OUT: AuthState = { status: 'signed-out', email: null };
+const LOADING: AuthState = { status: 'loading', userId: null, email: null };
+const SIGNED_OUT: AuthState = { status: 'signed-out', userId: null, email: null };
 
-function signedIn(email: string | null | undefined): AuthState {
-  return { status: 'signed-in', email: email ?? null };
+function signedIn(userId: string | null, email: string | null | undefined): AuthState {
+  return { status: 'signed-in', userId, email: email ?? null };
 }
 
 export const AUTH_MESSAGES = {
@@ -67,7 +71,7 @@ function failure(error: unknown): AuthResult {
 }
 
 /** The session the client persisted under its storage key, if it looks usable. */
-function readStoredSession(): { email: string | null } | null {
+function readStoredSession(): Pick<AuthState, 'userId' | 'email'> | null {
   try {
     const raw = globalThis.localStorage?.getItem(SUPABASE_STORAGE_KEY);
     if (!raw) {
@@ -86,7 +90,11 @@ function readStoredSession(): { email: string | null } | null {
       stored.user !== null
     ) {
       const email = 'email' in stored.user ? stored.user.email : null;
-      return { email: typeof email === 'string' ? email : null };
+      const id = 'id' in stored.user ? stored.user.id : null;
+      return {
+        userId: typeof id === 'string' && id !== '' ? id : null,
+        email: typeof email === 'string' ? email : null,
+      };
     }
   } catch {
     // Unreadable or malformed storage counts as no session.
@@ -99,6 +107,9 @@ export const STARTUP_TIMEOUT_MS = 3000;
 
 /** How long Sign out waits for auth-js before showing sign-in; auth-js keeps clearing the session in the background. */
 export const SIGN_OUT_TIMEOUT_MS = 2000;
+
+/** How long Sign out first waits for marks that were not sent yet; the rest stay for the next sign-in. */
+export const SEND_BEFORE_SIGN_OUT_MS = 2000;
 
 function timeout(ms: number): { promise: Promise<'timeout'>; cancel(): void } {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -122,11 +133,11 @@ async function resolveStartupState(supabase: SupabaseClient): Promise<AuthState>
     if (result === 'timeout') {
       // Slow or no network: trust the stored session; later auth events correct the status.
       const stored = readStoredSession();
-      return stored ? signedIn(stored.email) : SIGNED_OUT;
+      return stored ? signedIn(stored.userId, stored.email) : SIGNED_OUT;
     }
     const { data, error: sessionError } = result;
     if (data.session) {
-      return signedIn(data.session.user.email);
+      return signedIn(data.session.user.id, data.session.user.email);
     }
     error = sessionError;
   } catch (thrown) {
@@ -138,7 +149,7 @@ async function resolveStartupState(supabase: SupabaseClient): Promise<AuthState>
   if (isAuthRetryableFetchError(error)) {
     const stored = readStoredSession();
     if (stored) {
-      return signedIn(stored.email);
+      return signedIn(stored.userId, stored.email);
     }
   }
   return SIGNED_OUT;
@@ -166,7 +177,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           // A refresh that lands while sign-out is still clearing the session must not sign the user back in.
           if (session && !(event === 'TOKEN_REFRESHED' && signOutPending.current)) {
             eventSeen = true;
-            setState(signedIn(session.user.email));
+            setState(signedIn(session.user.id, session.user.email));
           }
           break;
         case 'SIGNED_OUT':
@@ -228,7 +239,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function sendMarksBeforeSignOut(userId: string): Promise<void> {
+    const limit = timeout(SEND_BEFORE_SIGN_OUT_MS);
+    await Promise.race([sendWaitingMarks(userId), limit.promise]);
+    limit.cancel();
+  }
+
   async function signOut(): Promise<void> {
+    const { userId } = state;
+    if (userId !== null && readWaitingMarks(userId).length > 0) {
+      await sendMarksBeforeSignOut(userId);
+    }
     const limit = timeout(SIGN_OUT_TIMEOUT_MS);
     try {
       await Promise.race([clearLocalSession(), limit.promise]);
@@ -239,8 +260,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <SessionContext value={{ status: state.status, email: state.email, signIn, register, signOut }}>
-      {children}
-    </SessionContext>
+    <SessionContext value={{ ...state, signIn, register, signOut }}>{children}</SessionContext>
   );
 }

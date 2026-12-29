@@ -19,6 +19,8 @@ export type Database = {
           created_at: string
           id: string
           list_id: string
+          mark: string | null
+          marked_at: string | null
           product_id: string
           quantity: string | null
           user_id: string
@@ -28,6 +30,8 @@ export type Database = {
           created_at?: string
           id?: string
           list_id: string
+          mark?: string | null
+          marked_at?: string | null
           product_id: string
           quantity?: string | null
           user_id?: string
@@ -36,6 +40,8 @@ export type Database = {
           created_at?: string
           id?: string
           list_id?: string
+          mark?: string | null
+          marked_at?: string | null
           product_id?: string
           quantity?: string | null
           user_id?: string
@@ -201,6 +207,10 @@ export type Database = {
         Returns: undefined
       }
       ping: { Args: Record<PropertyKey, never>; Returns: number }
+      set_item_mark: {
+        Args: { p_item_id: string; p_mark: string; p_marked_at: string }
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never

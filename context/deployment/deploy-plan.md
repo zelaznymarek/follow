@@ -234,3 +234,25 @@ Phases 1–3, roadmap F-01 `first-android-deploy`, on branch `chore/first-androi
 | Tested locally first | `npx supabase test db`: 7 files, 179 assertions, pass |
 | Applied by | the user, 2026-12-28: `db push --remote --dry-run` (listed only this migration), then `--yes`; `migration list --remote` shows it on remote |
 | Generated types | `sh scripts/gen-types.sh` → `src/lib/database.types.ts` (`products`, `list_items`, `add_list_item`) |
+
+### 2026-12-28 — S-05 `offline-marking`: migration
+
+| What | Value |
+| --- | --- |
+| Backup before the push | schema dump to `~/follow-backups/2026-12-28-pre-s05-schema.sql`, outside the repo, run by the user |
+| `20261228202017_add_list_item_marks.sql` | Columns `list_items.mark` (null, `bought` or `unavailable`) and `list_items.marked_at`, with `update (mark, marked_at)` granted to `authenticated`; function `public.set_item_mark` (security invoker), which ignores a mark older than the stored one and limits its time to `now()`, execute granted to `authenticated` only |
+| Tested locally first | `npx supabase test db`: 8 files, 208 assertions, pass |
+| Applied by | the user, 2026-12-28: `db push --remote --dry-run` (listed only this migration), then the push; `migration list --remote` shows it on remote |
+| Generated types | `DO_NOT_TRACK=1 sh scripts/gen-types.sh` → `src/lib/database.types.ts` (`mark`, `marked_at`, `set_item_mark`) |
+
+### 2026-12-28 — S-05 `offline-marking`: OTA rollout
+
+| What | Value |
+| --- | --- |
+| OTA update | branch `preview`, group `b1acc01a-d1b3-4127-81fd-c1c56444e165`, Android update ID `01a2beb0-0020-701b-9a9c-c1a09e52f79d`, message "S-05 offline marking", android only, runtime `7c659defc2f12bd944574fbecaffd57cb2956734` (a local `expo-updates fingerprint:generate --platform android` matched before publishing); no new build. Published from `53fc4d7` plus the then uncommitted Phase 4 changes, later amended into `451900b` |
+| Checked before publishing | Swiping on the emulator, the mark buttons on the web dev server |
+| Devices verified (by the user) | Pixel 5 over OTA: marks made in airplane mode survive closing the app and arrive after reconnecting, also after more than an hour offline; TalkBack reads the marks and its actions work; swipes near the edge do not trigger the back gesture; with two devices the later mark stays |
+
+#### Deviations
+
+- **EAS uploads in the sandbox.** `eas update` now uploads to `storage.googleapis.com` and `update-assets-upload-us-central1-production.storage.googleapis.com`; with either blocked it fails and publishes nothing.

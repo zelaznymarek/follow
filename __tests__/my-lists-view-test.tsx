@@ -52,4 +52,24 @@ describe('<MyListsView />', () => {
     expect(alert).toHaveTextContent(`${heading}${body}`);
     expect(screen.getByRole('button', { name: 'Retry' })).toBeOnTheScreen();
   });
+
+  test.each([
+    ['offline', "You're offline. Showing your lists saved on this phone."],
+    ['error', "Couldn't refresh your lists. Showing the copy saved on this phone."],
+  ] as const)('%s with saved rows keeps them under one line with Retry', async (state, line) => {
+    await renderView(state, [LIST]);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(line);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'New list' })).toBeOnTheScreen();
+    expect(screen.getByText('Groceries')).toBeOnTheScreen();
+  });
+
+  test('loading again keeps the rows, without an alert', async () => {
+    await renderView('loading', [LIST]);
+
+    expect(screen.getByLabelText('Loading lists')).toBeOnTheScreen();
+    expect(screen.getByText('Groceries')).toBeOnTheScreen();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });

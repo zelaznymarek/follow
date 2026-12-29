@@ -11,7 +11,7 @@
 -- definer allow-list is empty. Any new exemption is added explicitly, with its reason in a comment,
 -- and a definer function also needs its own stranger scenario.
 begin;
-select plan(40);
+select plan(44);
 
 -- 1. Table privileges -------------------------------------------------------------------------
 -- table_privs_are sees table-level grants only: UPDATE on stores, zones and list_items is column-level (section 2).
@@ -134,6 +134,14 @@ select column_privs_are(
   'public', 'list_items', 'quantity', 'authenticated', array['SELECT', 'INSERT', 'UPDATE'],
   'authenticated can update list_items.quantity'
 );
+select column_privs_are(
+  'public', 'list_items', 'mark', 'authenticated', array['SELECT', 'INSERT', 'UPDATE'],
+  'authenticated can update list_items.mark'
+);
+select column_privs_are(
+  'public', 'list_items', 'marked_at', 'authenticated', array['SELECT', 'INSERT', 'UPDATE'],
+  'authenticated can update list_items.marked_at'
+);
 
 -- 3. Function privileges ----------------------------------------------------------------------
 -- Trigger functions fire without the caller holding EXECUTE, so nobody is granted it.
@@ -153,6 +161,14 @@ select function_privs_are(
 select function_privs_are(
   'public', 'add_list_item', array['uuid', 'text', 'text', 'uuid', 'text'], 'authenticated', array['EXECUTE'],
   'authenticated can execute add_list_item'
+);
+select function_privs_are(
+  'public', 'set_item_mark', array['uuid', 'text', 'timestamptz'], 'anon', '{}',
+  'anon cannot execute set_item_mark'
+);
+select function_privs_are(
+  'public', 'set_item_mark', array['uuid', 'text', 'timestamptz'], 'authenticated', array['EXECUTE'],
+  'authenticated can execute set_item_mark'
 );
 select function_privs_are(
   'public', 'zones_set_position', '{}', 'anon', '{}',

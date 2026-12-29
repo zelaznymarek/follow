@@ -1,11 +1,16 @@
 import { StyleSheet, type ViewProps } from 'react-native';
 
 import { ThemedView } from '@/components/themed-view';
-import { Radius, Spacing } from '@/constants/theme';
+import { Radius, Spacing, type ThemeColor } from '@/constants/theme';
+
+export type CardProps = ViewProps & {
+  /** The background colour. */
+  type?: ThemeColor;
+};
 
 /** The one surface for grouped content and list rows; `style` adds layout or overrides the padding. */
-export function Card({ style, ...rest }: ViewProps) {
-  return <ThemedView type="backgroundElement" style={[styles.card, style]} {...rest} />;
+export function Card({ style, type = 'backgroundElement', ...rest }: CardProps) {
+  return <ThemedView type={type} style={[styles.card, style]} {...rest} />;
 }
 
 const styles = StyleSheet.create({

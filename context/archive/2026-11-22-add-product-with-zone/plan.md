@@ -575,4 +575,4 @@ new tables can stay.
 - [x] 4.4 On the emulator: set a quantity of `300g`, change it to `2`, clear it; each survives leaving and reopening the list — b7fbae9
 - [x] 4.5 Remove asks for confirmation; Cancel keeps the item, Remove takes it off the list, and the product is still remembered (adding it again skips the zone step) — b7fbae9
 - [x] 4.6 Row with a long name, a quantity and Remove fits at 390 px; kitchen-sink screenshots (desktop, mobile, dark) saved — b7fbae9
-- [ ] 4.7 Airplane mode on the Pixel 5 after an OTA update: add, quantity change and remove each show their offline message and change nothing
+- [x] 4.7 Airplane mode on the Pixel 5 after an OTA update: add, quantity change and remove each show their offline message and change nothing — b7fbae9

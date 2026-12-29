@@ -1,4 +1,10 @@
-import { addListItem, fetchListItems, removeListItem, setItemQuantity } from '@/lib/list-items';
+import {
+  addListItem,
+  fetchListItems,
+  removeListItem,
+  sendItemMark,
+  setItemQuantity,
+} from '@/lib/list-items';
 
 type Response = { data: unknown; error: unknown; status: number };
 
@@ -10,7 +16,16 @@ function fakeQuery(settled: Promise<Response>) {
     then: (resolve: (value: Response) => unknown, reject: (reason: unknown) => unknown) =>
       settled.then(resolve, reject),
   };
-  for (const method of ['select', 'update', 'delete', 'eq', 'order', 'single', 'retry']) {
+  for (const method of [
+    'select',
+    'update',
+    'delete',
+    'eq',
+    'order',
+    'single',
+    'retry',
+    'abortSignal',
+  ]) {
     builder[method] = (...args: unknown[]) => {
       calls.push({ method, args });
       return builder;
@@ -50,17 +65,21 @@ afterEach(() => {
 });
 
 describe('fetchListItems', () => {
-  test('loads the items of one list in the order added, each with its product and zone', async () => {
+  test('loads the items of one list in the order added, each with its product, zone and mark', async () => {
     respond({
       data: [
         {
           id: 'item-1',
           quantity: '2',
+          mark: 'bought',
+          marked_at: '2026-12-28T12:00:00.123456+00:00',
           products: { id: 'product-1', name: 'Milk', zones: { id: 'zone-1', name: 'Dairy' } },
         },
         {
           id: 'item-2',
           quantity: null,
+          mark: 'a mark from a newer version',
+          marked_at: null,
           products: { id: 'product-2', name: 'Bread', zones: { id: 'zone-2', name: 'Bakery' } },
         },
       ],
@@ -71,7 +90,9 @@ describe('fetchListItems', () => {
     const result = await fetchListItems('list-1');
 
     expect(mockFrom).toHaveBeenCalledWith('list_items');
-    expect(argsOf('select')).toEqual([['id, quantity, products(id, name, zones(id, name))']]);
+    expect(argsOf('select')).toEqual([
+      ['id, quantity, mark, marked_at, products(id, name, zones(id, name))'],
+    ]);
     expect(argsOf('eq')).toEqual([['list_id', 'list-1']]);
     expect(argsOf('order')).toEqual([['created_at'], ['id']]);
     expect(argsOf('retry')).toEqual([[false]]);
@@ -83,12 +104,16 @@ describe('fetchListItems', () => {
           quantity: '2',
           product: { id: 'product-1', name: 'Milk' },
           zone: { id: 'zone-1', name: 'Dairy' },
+          mark: 'bought',
+          markedAt: '2026-12-28T12:00:00.123456+00:00',
         },
         {
           id: 'item-2',
           quantity: null,
           product: { id: 'product-2', name: 'Bread' },
           zone: { id: 'zone-2', name: 'Bakery' },
+          mark: null,
+          markedAt: null,
         },
       ],
     });
@@ -173,4 +198,28 @@ describe('removeListItem', () => {
     expect(argsOf('eq')).toEqual([['id', 'item-1']]);
     expect(result).toEqual({ ok: true, data: undefined });
   });
+});
+
+describe('sendItemMark', () => {
+  test.each(['bought', 'unavailable', null] as const)(
+    'sends %s with its time and a signal that cancels it',
+    async (mark) => {
+      respond({ data: true, error: null, status: 200 });
+
+      const result = await sendItemMark({
+        itemId: 'item-1',
+        listId: 'list-1',
+        mark,
+        markedAt: '2026-12-28T12:00:00.000Z',
+      });
+
+      expect(mockRpc).toHaveBeenCalledWith('set_item_mark', {
+        p_item_id: 'item-1',
+        p_mark: mark,
+        p_marked_at: '2026-12-28T12:00:00.000Z',
+      });
+      expect(argsOf('abortSignal')).toEqual([[expect.any(AbortSignal)]]);
+      expect(result).toEqual({ ok: true, data: true });
+    }
+  );
 });

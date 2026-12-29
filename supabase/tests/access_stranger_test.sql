@@ -1,13 +1,14 @@
 -- Risk #4: another account cannot read, change, delete or attach to my lists, store, zones,
--- products or list items, directly or through move_zone or add_list_item called with my ids. The
--- stranger knows every id of the shopper's rows (fixed below) and tries each path from research
+-- products or list items, directly or through move_zone, add_list_item or set_item_mark
+-- called with my ids. The stranger knows every id of the shopper's rows (fixed below) and tries each path from research
 -- finding 3. Under RLS a refused read, update or delete returns nothing, which looks exactly like a missing row, so every group ends with a check
 -- that the shopper's data is intact. Attach attempts are checked through service_role: a row the
 -- stranger managed to put in the shopper's store would be invisible to the shopper.
--- Refusals assert "any error". access_catalog_test.sql pins grants and definer status but not policies,
+-- Refusals assert "any error", except set_item_mark, which returns false as for a missing item.
+-- access_catalog_test.sql pins grants and definer status but not policies,
 -- so each attempt targets a row where only the policy under test can refuse it.
 begin;
-select plan(49);
+select plan(53);
 
 select tests.create_supabase_user('shopper');
 select tests.create_supabase_user('stranger');
@@ -30,8 +31,10 @@ insert into public.shopping_lists (id, name) values ('a0000000-0000-4000-8000-00
 insert into public.products (id, name, zone_id) values
   ('a0000000-0000-4000-8000-000000000031', 'Milk', 'a0000000-0000-4000-8000-000000000011'),
   ('a0000000-0000-4000-8000-000000000032', 'Eggs', 'a0000000-0000-4000-8000-000000000011');
-insert into public.list_items (id, list_id, product_id, quantity) values
-  ('a0000000-0000-4000-8000-000000000041', 'a0000000-0000-4000-8000-000000000021', 'a0000000-0000-4000-8000-000000000031', '2');
+-- Marked an hour ago, so a stranger's newer mark would win if ownership did not stop it.
+insert into public.list_items (id, list_id, product_id, quantity, mark, marked_at) values
+  ('a0000000-0000-4000-8000-000000000041', 'a0000000-0000-4000-8000-000000000021', 'a0000000-0000-4000-8000-000000000031', '2',
+   'bought', now() - interval '1 hour');
 
 select tests.authenticate_as('stranger');
 -- Created before the stranger's store, so its store_id stays null and the composite foreign key does
@@ -132,6 +135,12 @@ select throws_ok(
   null::char(5), null,
   'stranger group 2: deleting shopper product is refused'
 );
+-- No where or returning: reading a column would also apply the select policy, which hides the shopper's
+-- item. This way only the update policy keeps it out, and the shopper's check below shows it did.
+select lives_ok(
+  $$update public.list_items set mark = 'unavailable', marked_at = now()$$,
+  'stranger group 2: marking every item runs, on own items only'
+);
 
 select tests.authenticate_as('shopper');
 
@@ -155,6 +164,11 @@ select results_eq(
       from public.list_items i join public.products p on p.id = i.product_id$$,
   $$values ('Milk'::text, '2'::text)$$,
   'stranger group 2: shopper items still read Milk, 2'
+);
+select results_eq(
+  $$select mark, marked_at from public.list_items$$,
+  $$values ('bought'::text, now() - interval '1 hour')$$,
+  'stranger group 2: shopper item is still bought an hour ago'
 );
 
 -- Group 3: attach and ownership ------------------------------------------------------------------------
@@ -342,6 +356,11 @@ select throws_ok(
   null::char(5), null,
   'stranger group 4: add_list_item with shopper zone is refused'
 );
+select is(
+  public.set_item_mark('a0000000-0000-4000-8000-000000000041', 'unavailable', now()),
+  false,
+  'stranger group 4: set_item_mark on shopper item returns false'
+);
 
 select tests.authenticate_as('shopper');
 select results_eq(
@@ -349,6 +368,11 @@ select results_eq(
       from public.list_items i join public.products p on p.id = i.product_id$$,
   $$values ('Milk'::text, '2'::text)$$,
   'stranger group 4: shopper items still read Milk, 2'
+);
+select results_eq(
+  $$select mark, marked_at from public.list_items$$,
+  $$values ('bought'::text, now() - interval '1 hour')$$,
+  'stranger group 4: shopper item is still bought an hour ago'
 );
 
 select * from finish();

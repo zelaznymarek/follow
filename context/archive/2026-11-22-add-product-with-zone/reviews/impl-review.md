@@ -31,7 +31,7 @@ Success criteria (2026-12-28):
 | Generated types (1.2) | PASS: `products`, `list_items`, `add_list_item` present; script not re-run |
 | Database tests (1.6) | NOT RE-RUN: the sandbox blocks the Supabase CLI. Recorded as passing at `27857dc`; no SQL has changed since |
 | Dry-run push (1.1) | NOT RE-RUN: remote, run by the user in Phase 1 |
-| Manual 4.7 | PENDING: airplane mode on the Pixel 5 after an OTA update |
+| Manual 4.7 | PASS: airplane mode on the Pixel 5, confirmed by the user after the review |
 
 ## Findings
 

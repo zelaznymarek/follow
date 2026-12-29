@@ -1,8 +1,7 @@
-import type { PostgrestSingleResponse } from '@supabase/supabase-js';
-
 import type { Tables } from '@/lib/database.types';
-import { type RequestResult, run, runUnique } from '@/lib/request';
+import { type Query, type RequestResult, run, runUnique } from '@/lib/request';
 import { getSupabase } from '@/lib/supabase';
+import { isMark, type Mark, type WaitingMark } from '@/lib/waiting-marks';
 
 /** Longest quantity; matches the database check on `list_items.quantity`. */
 export const QUANTITY_MAX_LENGTH = 20;
@@ -12,6 +11,9 @@ export type ListItem = {
   quantity: string | null;
   product: { id: string; name: string };
   zone: { id: string; name: string };
+  mark: Mark;
+  /** When the mark was last changed, an undo included; `null` when the item was never marked. */
+  markedAt: string | null;
 };
 
 /** Where a new product goes; `null` for a remembered one, which keeps its zone. */
@@ -19,22 +21,29 @@ export type ZoneChoice = { zoneId: string } | { newZoneName: string } | null;
 
 export type NewListItem = { listId: string; name: string; quantity: string; zone: ZoneChoice };
 
-type ListItemRow = Pick<Tables<'list_items'>, 'id' | 'quantity'> & {
+type ListItemRow = Pick<Tables<'list_items'>, 'id' | 'quantity' | 'mark' | 'marked_at'> & {
   products: Pick<Tables<'products'>, 'id' | 'name'> & {
     zones: Pick<Tables<'zones'>, 'id' | 'name'>;
   };
 };
 
-const LIST_ITEM_COLUMNS = 'id, quantity, products(id, name, zones(id, name))';
+const LIST_ITEM_COLUMNS = 'id, quantity, mark, marked_at, products(id, name, zones(id, name))';
 
 function toListItem(row: ListItemRow): ListItem {
   const { zones: zone, ...product } = row.products;
-  return { id: row.id, quantity: row.quantity, product, zone };
+  return {
+    id: row.id,
+    quantity: row.quantity,
+    product,
+    zone,
+    mark: isMark(row.mark) ? row.mark : null,
+    markedAt: row.marked_at,
+  };
 }
 
 function runItems<T, U>(
   action: string,
-  query: () => PromiseLike<PostgrestSingleResponse<T>>,
+  query: Query<T>,
   map: (data: T) => U
 ): Promise<RequestResult<U>> {
   return run('list-items', action, query, map);
@@ -107,5 +116,31 @@ export function removeListItem(id: string): Promise<RequestResult<void>> {
     'removeListItem',
     () => getSupabase().from('list_items').delete().eq('id', id),
     () => undefined
+  );
+}
+
+/**
+ * Sends one waiting mark. `true` means the item now holds this mark or a later one, `false` that the
+ * item does not exist for the signed-in user. The request is cancelled at the deadline; one that reached
+ * the server anyway is normally ignored as older. Only with a phone clock that is ahead can it replace a
+ * newer mark, because the database stores a future time as its own.
+ */
+export function sendItemMark({
+  itemId,
+  mark,
+  markedAt,
+}: WaitingMark): Promise<RequestResult<boolean>> {
+  return runItems(
+    'sendItemMark',
+    (signal) =>
+      getSupabase()
+        .rpc('set_item_mark', {
+          p_item_id: itemId,
+          // Null clears the mark. The generated type leaves null out, as it does for every argument.
+          p_mark: mark as string,
+          p_marked_at: markedAt,
+        })
+        .abortSignal(signal),
+    (exists) => exists
   );
 }
