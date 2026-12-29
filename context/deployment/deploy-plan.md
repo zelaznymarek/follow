@@ -277,3 +277,12 @@ Phases 1–3, roadmap F-01 `first-android-deploy`, on branch `chore/first-androi
 | Applied by | the user, 2026-12-29: `db push --remote --dry-run`, then the push; `migration list --remote` shows it on remote |
 | Checked after the push (by the user) | The installed app still opens a list and adds a product |
 | Generated types | `DO_NOT_TRACK=1 sh scripts/gen-types.sh` → `src/lib/database.types.ts` (`set_product_zone`); the agent sandbox has to allow `api.supabase.com` |
+
+### 2026-12-29 — S-07 `product-memory-search`: OTA rollout
+
+| What | Value |
+| --- | --- |
+| OTA update | branch `preview`, group `e343b8bc-084f-473a-99ad-1afc71c7729f`, Android update ID `01a2c3bd-697e-7c7c-9e93-8cc7b964064f`, message "S-07 product memory search", android only, runtime `7c659defc2f12bd944574fbecaffd57cb2956734` (a local `expo-updates fingerprint:generate --platform android` matched before publishing), commit `3a7430c`; no new build |
+| Checked before publishing | `/verify` (379 tests); the kitchen sink, and moving products between zones on the web dev server |
+| Devices verified (by the user, 2026-12-29) | Pixel 5 over OTA: suggestions are visible above the keyboard and one tap picks one; a moved product is under its new heading with its quantity and mark; in airplane mode it stays there and changing a zone says it needs a connection; TalkBack reads suggestions, "On this list" and the zone button |
+| Swipe fix, same day | branch `preview`, group `78f5582e-4979-46d8-8809-885aceb45a3c`, Android update ID `01a2c3c5-e0dc-7bb2-b4b9-ed1ce2f8cb0f`, message "Stop scrolling from marking items on a list", android only, same runtime, commit `e6ece80` (380 tests). Scrolling moved rows sideways and sometimes marked them, a problem from S-05; a row now needs 20 points sideways to move and an 80-point pull to be marked. The user confirmed on the Pixel 5 that it feels good |

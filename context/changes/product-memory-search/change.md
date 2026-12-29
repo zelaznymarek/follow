@@ -1,7 +1,7 @@
 ---
 change_id: product-memory-search
 title: Product memory search
-status: implementing
+status: implemented
 created: 2026-12-29
 updated: 2026-12-29
 archived_at: null

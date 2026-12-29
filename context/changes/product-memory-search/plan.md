@@ -472,25 +472,25 @@ delay or memoisation is needed. The products request does not change.
 
 #### Automated
 
-- [x] 3.1 Data, hook, view and screen tests pass: `npx jest products-test use-list-items list-items-view list-screen`
-- [x] 3.2 Existing add form tests pass with only the changes this plan names
-- [x] 3.3 All checks pass: `/verify` (Biome, `tsc --noEmit`, Jest)
+- [x] 3.1 Data, hook, view and screen tests pass: `npx jest products-test use-list-items list-items-view list-screen` — 3a7430c
+- [x] 3.2 Existing add form tests pass with only the changes this plan names — 3a7430c
+- [x] 3.3 All checks pass: `/verify` (Biome, `tsc --noEmit`, Jest) — 3a7430c
 
 #### Manual
 
-- [x] 3.4 On `/kitchen-sink`, all row and picker states look right in light and dark mode, at phone (390 px) and desktop width, with the three buttons readable
-- [x] 3.5 On the web dev server: move a product to an existing zone and to a new one; it changes heading at once, a second list with it shows the new zone, and the new zone is last on the Store tab
+- [x] 3.4 On `/kitchen-sink`, all row and picker states look right in light and dark mode, at phone (390 px) and desktop width, with the three buttons readable — 3a7430c
+- [x] 3.5 On the web dev server: move a product to an existing zone and to a new one; it changes heading at once, a second list with it shows the new zone, and the new zone is last on the Store tab — 3a7430c
 
 ### Phase 4: Device check and rollout
 
 #### Automated
 
-- [ ] 4.1 All checks pass on the commit to publish: `/verify`
-- [ ] 4.2 The local Android fingerprint matches the installed runtime
+- [x] 4.1 All checks pass on the commit to publish: `/verify` — 3a7430c
+- [x] 4.2 The local Android fingerprint matches the installed runtime — 3a7430c
 
 #### Manual
 
-- [ ] 4.3 On the Pixel 5, suggestions are visible above the keyboard while typing, and one tap picks a suggestion
-- [ ] 4.4 On the Pixel 5, moving a product to another zone shows it under the new heading with its quantity and mark kept
-- [ ] 4.5 In airplane mode, a moved product is under its new zone on that list, and changing a zone says it needs a connection
-- [ ] 4.6 TalkBack reads suggestions with their zone, "On this list", and the "Change zone for …" button
+- [x] 4.3 On the Pixel 5, suggestions are visible above the keyboard while typing, and one tap picks a suggestion — 3a7430c
+- [x] 4.4 On the Pixel 5, moving a product to another zone shows it under the new heading with its quantity and mark kept — 3a7430c
+- [x] 4.5 In airplane mode, a moved product is under its new zone on that list, and changing a zone says it needs a connection — 3a7430c
+- [x] 4.6 TalkBack reads suggestions with their zone, "On this list", and the "Change zone for …" button — 3a7430c
