@@ -5,6 +5,7 @@ import { useList } from '@/hooks/use-list';
 import { useListItems } from '@/hooks/use-list-items';
 import { useShoppingLists } from '@/hooks/use-shopping-lists';
 import type { ListItem } from '@/lib/list-items';
+import type { Product } from '@/lib/products';
 import type { RequestResult } from '@/lib/request';
 import { readMyLists, readOpenedList } from '@/lib/saved-lists';
 import type { ShoppingList } from '@/lib/shopping-lists';
@@ -14,6 +15,7 @@ import type { ShoppingList } from '@/lib/shopping-lists';
 const mockFetchList = jest.fn<Promise<RequestResult<ShoppingList | null>>, []>();
 const mockFetchLists = jest.fn<Promise<RequestResult<ShoppingList[]>>, []>();
 const mockFetchListItems = jest.fn<Promise<RequestResult<ListItem[]>>, []>();
+const mockFetchProducts = jest.fn<Promise<RequestResult<Product[]>>, []>();
 
 jest.mock('expo-router', () => ({
   // Focused from the start and never blurred.
@@ -33,7 +35,7 @@ jest.mock('@/lib/shopping-lists', () => ({
 
 jest.mock('@/lib/list-items', () => ({ fetchListItems: () => mockFetchListItems() }));
 
-jest.mock('@/lib/products', () => ({ fetchProducts: async () => ({ ok: true, data: [] }) }));
+jest.mock('@/lib/products', () => ({ fetchProducts: () => mockFetchProducts() }));
 
 const OLD: ShoppingList = { id: 'list-1', name: 'Old', createdAt: '2026-11-20T12:00:00Z' };
 const NEW: ShoppingList = { ...OLD, name: 'New' };
@@ -61,6 +63,7 @@ function overlap<T>(fetch: jest.Mock<Promise<RequestResult<T>>, []>, older: T, n
 
 beforeEach(() => {
   storage.clear();
+  mockFetchProducts.mockReset().mockResolvedValue({ ok: true, data: [] });
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
     value: {
@@ -121,4 +124,21 @@ test("a list's items", async () => {
 
   expect(result.current.items).toEqual([newer]);
   expect(readOpenedList('user-1', 'list-1')?.items).toEqual([newer]);
+});
+
+test('the remembered products', async () => {
+  const older: Product = { id: 'product-1', name: 'Milk', zoneId: 'zone-1' };
+  const newer: Product = { ...older, zoneId: 'zone-2' };
+  mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK] });
+  const { result } = await renderHook(() => useListItems('user-1', 'list-1', OLD));
+  await waitFor(() => expect(result.current.products).toEqual([]));
+
+  const answer = overlap(mockFetchProducts, [older], [newer]);
+  await act(async () => {
+    result.current.refresh();
+    result.current.refresh();
+  });
+  await answer();
+
+  expect(result.current.products).toEqual([newer]);
 });

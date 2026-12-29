@@ -295,6 +295,28 @@ describe('<ListScreen /> products', () => {
     expect(screen.getByLabelText('Quantity (optional)')).toHaveDisplayValue('3');
   });
 
+  test('slow products hold back only the form, and their failure keeps the items', async () => {
+    let answer: (result: RequestResult<Product[]>) => void = () => {};
+    mockFetchProducts.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      })
+    );
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK_ITEM] });
+    await openList();
+
+    expect(await screen.findByText('Milk')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('Loading products')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Loading list')).not.toBeOnTheScreen();
+
+    await act(async () => answer({ ok: false, reason: 'error' }));
+    expect(
+      screen.getByText("Couldn't refresh this list. Showing the copy saved on this phone.")
+    ).toBeOnTheScreen();
+    expect(screen.getByText('Milk')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Loading products')).not.toBeOnTheScreen();
+  });
+
   test('items that fail to load show the problem, and Retry loads them', async () => {
     mockFetchListItems.mockResolvedValueOnce({ ok: false, reason: 'error' });
     await openList();

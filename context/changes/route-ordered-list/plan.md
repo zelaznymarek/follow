@@ -332,21 +332,21 @@ of the zones, on lists of tens of items, so it needs no caching. All rows are st
 
 #### Automated
 
-- [x] 2.1 List screen and view tests pass: `npx jest list-screen list-items-view`
-- [x] 2.2 Format, lint, types and all tests pass: `/verify`
+- [x] 2.1 List screen and view tests pass: `npx jest list-screen list-items-view` — 61f2587
+- [x] 2.2 Format, lint, types and all tests pass: `/verify` — 61f2587
 
 #### Manual
 
-- [x] 2.3 On `/kitchen-sink`, all list item states look right in light and dark mode, at phone and desktop width
-- [x] 2.4 On the web dev server, reordering zones on the Store tab and returning to the list shows the new order
+- [x] 2.3 On `/kitchen-sink`, all list item states look right in light and dark mode, at phone and desktop width — 61f2587
+- [x] 2.4 On the web dev server, reordering zones on the Store tab and returning to the list shows the new order — 61f2587
 
 ### Phase 3: Faster first open and rollout
 
 #### Automated
 
-- [ ] 3.1 Loading and mark tests pass: `npx jest use-list-items late-answers list-screen mark-sender`
-- [ ] 3.2 Format, lint, types and all tests pass: `/verify`
-- [ ] 3.3 The Android fingerprint matches the installed build's runtime
+- [x] 3.1 Loading and mark tests pass: `npx jest use-list-items late-answers list-screen mark-sender`
+- [x] 3.2 Format, lint, types and all tests pass: `/verify`
+- [x] 3.3 The Android fingerprint matches the installed build's runtime
 
 #### Manual
 
