@@ -211,6 +211,27 @@ export type Database = {
         Args: { p_item_id: string; p_mark: string; p_marked_at: string }
         Returns: boolean
       }
+      set_product_zone: {
+        Args: {
+          p_new_zone_name?: string
+          p_product_id: string
+          p_zone_id?: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          name: string
+          position: number
+          store_id: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "zones"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
     }
     Enums: {
       [_ in never]: never

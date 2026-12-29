@@ -8,7 +8,7 @@
 -- statements match the app's (the database fills user_id, position and the list's store_id).
 -- Refusals assert "any error" and are followed by a check that the owner's data is intact.
 begin;
-select plan(47);
+select plan(50);
 
 select tests.create_supabase_user('owner');
 select tests.authenticate_as('owner');
@@ -163,6 +163,21 @@ select results_eq(
   'fetchListItems: the item reads back with its product and zone'
 );
 select results_eq(
+  $$select name from public.set_product_zone(
+      (select id from public.products), '5a000000-0000-4000-8000-000000000013'
+    )$$,
+  array['Produce']::text[],
+  'setProductZone: the owner gets the new zone'
+);
+select results_eq(
+  $$select p.name, z.name
+      from public.list_items i
+      join public.products p on p.id = i.product_id
+      join public.zones z on z.id = p.zone_id$$,
+  $$values ('Milk'::text, 'Produce'::text)$$,
+  'setProductZone: the item reads back in the new zone'
+);
+select results_eq(
   $$update public.list_items set quantity = '300g' returning quantity$$,
   array['300g']::text[],
   'setItemQuantity: update returns the new quantity'
@@ -277,6 +292,11 @@ select throws_ok(
   $$select public.set_item_mark(gen_random_uuid(), 'bought', now())$$,
   null::char(5), null,
   'anon: set_item_mark is refused'
+);
+select throws_ok(
+  $$select public.set_product_zone(gen_random_uuid(), '5a000000-0000-4000-8000-000000000011')$$,
+  null::char(5), null,
+  'anon: set_product_zone is refused'
 );
 
 select tests.authenticate_as('owner');

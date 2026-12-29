@@ -186,7 +186,7 @@ its name is new.
   returns public.zones`: the zone the product is now in. `security invoker`, `set search_path = ''`; execute revoked
   from `public` and granted to `authenticated`.
 - The product is checked first, so an unknown one leaves no zone behind. Unknown or foreign product, unknown or
-  foreign zone, or no store: `PT404`. No zone given or a blank name: `22023`. `p_zone_id` wins if both are given.
+  foreign zone: `PT404`. The store comes from the product's current zone, so "no store" cannot occur. No zone given or a blank name: `22023`. `p_zone_id` wins if both are given.
 - A new name follows `add_list_item`: trimmed, an existing zone reused ignoring case, otherwise appended to the
   route. Choosing the current zone succeeds and changes nothing.
 
@@ -446,27 +446,27 @@ delay or memoisation is needed. The products request does not change.
 
 #### Automated
 
-- [x] 1.1 Matching tests pass: `npx jest products-test`
-- [x] 1.2 List screen tests pass: `npx jest list-screen`
-- [x] 1.3 All checks pass: `/verify` (Biome, `tsc --noEmit`, Jest)
+- [x] 1.1 Matching tests pass: `npx jest products-test` — 66ac6d1
+- [x] 1.2 List screen tests pass: `npx jest list-screen` — 66ac6d1
+- [x] 1.3 All checks pass: `/verify` (Biome, `tsc --noEmit`, Jest) — 66ac6d1
 
 #### Manual
 
-- [x] 1.4 On `/kitchen-sink`, all add form states look right in light and dark mode, at phone (390 px) and desktop width
-- [x] 1.5 On the web dev server: type part of a name, pick the suggestion, add it with a quantity, and see it under its remembered zone
+- [x] 1.4 On `/kitchen-sink`, all add form states look right in light and dark mode, at phone (390 px) and desktop width — 66ac6d1
+- [x] 1.5 On the web dev server: type part of a name, pick the suggestion, add it with a quantity, and see it under its remembered zone — 66ac6d1
 
 ### Phase 2: Database: change a product's zone
 
 #### Automated
 
-- [ ] 2.1 Database tests pass on the local stack: `npx supabase test db`
-- [ ] 2.2 `src/lib/database.types.ts` contains `set_product_zone` after `sh scripts/gen-types.sh`
-- [ ] 2.3 Type checking passes: `npx tsc --noEmit`
+- [x] 2.1 Database tests pass on the local stack: `npx supabase test db`
+- [x] 2.2 `src/lib/database.types.ts` contains `set_product_zone` after `sh scripts/gen-types.sh`
+- [x] 2.3 Type checking passes: `npx tsc --noEmit`
 
 #### Manual
 
-- [ ] 2.4 The schema backup exists and the dry run lists only the `set_product_zone` migration, before the push is approved
-- [ ] 2.5 After the push, `migration list --remote` shows the migration, and the installed app still opens a list and adds a product
+- [x] 2.4 The schema backup exists and the dry run lists only the `set_product_zone` migration, before the push is approved
+- [x] 2.5 After the push, `migration list --remote` shows the migration, and the installed app still opens a list and adds a product
 
 ### Phase 3: Change zone on the item row
 
