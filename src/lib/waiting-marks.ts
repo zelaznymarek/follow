@@ -1,4 +1,4 @@
-import { readStored, removeStored, writeStored } from '@/lib/device-storage';
+import { removeStored, tryReadStored, writeStored } from '@/lib/device-storage';
 
 /** Whether an item was bought or is unavailable; `null` is unmarked, also after an undo. */
 export type Mark = 'bought' | 'unavailable' | null;
@@ -56,10 +56,12 @@ function isWaitingMarks(value: unknown): value is WaitingMark[] {
   return Array.isArray(value) && value.every(isWaitingMark);
 }
 
-/** All waiting marks of a user, oldest first. */
-export function readWaitingMarks(userId: UserId): WaitingMark[] {
-  const stored = userId === null ? null : readStored(userId, STORED_NAME, isWaitingMarks);
-  const marks = new Map((stored ?? []).map((waiting) => [waiting.itemId, waiting]));
+/** The marks, and whether the device storage could be read; if not, its marks are missing here. */
+function read(userId: UserId): { marks: WaitingMark[]; readable: boolean } {
+  const stored = userId === null ? null : tryReadStored(userId, STORED_NAME, isWaitingMarks);
+  const marks = new Map(
+    ((stored?.ok && stored.value) || []).map((waiting) => [waiting.itemId, waiting])
+  );
 
   for (const [itemId, unsaved] of unsavedChanges.get(userId) ?? []) {
     const saved = marks.get(itemId);
@@ -74,13 +76,28 @@ export function readWaitingMarks(userId: UserId): WaitingMark[] {
     }
   }
 
-  return [...marks.values()].sort((a, b) => Date.parse(a.markedAt) - Date.parse(b.markedAt));
+  return {
+    marks: [...marks.values()].sort((a, b) => Date.parse(a.markedAt) - Date.parse(b.markedAt)),
+    readable: stored?.ok ?? false,
+  };
+}
+
+/** All waiting marks of a user, oldest first. */
+export function readWaitingMarks(userId: UserId): WaitingMark[] {
+  return read(userId).marks;
 }
 
 /** Saves the new marks; if that fails, remembers in memory what changed. */
-function save(userId: UserId, marks: WaitingMark[], changes: [string, UnsavedChange][]): void {
+function save(
+  userId: UserId,
+  marks: WaitingMark[],
+  readable: boolean,
+  changes: [string, UnsavedChange][]
+): void {
   const saved =
     userId !== null &&
+    // Without the stored marks, `marks` would erase them.
+    readable &&
     (marks.length > 0
       ? writeStored(userId, STORED_NAME, marks)
       : removeStored(userId, STORED_NAME));
@@ -108,7 +125,7 @@ export function setWaitingMark(
   { itemId, listId, mark }: Omit<WaitingMark, 'markedAt'>,
   knownMarkedAt: string | null = null
 ): WaitingMark {
-  const marks = readWaitingMarks(userId);
+  const { marks, readable } = read(userId);
   const previous = marks.find((waiting) => waiting.itemId === itemId);
 
   // Always later than the item's previous mark, so quick swipes and a clock moved back keep their order.
@@ -122,11 +139,9 @@ export function setWaitingMark(
 
   const markedAt = new Date(time).toISOString();
   const waiting: WaitingMark = { itemId, listId, mark, markedAt };
-  save(
-    userId,
-    [...marks.filter((other) => other.itemId !== itemId), waiting],
-    [[itemId, { markedAt, mark: waiting }]]
-  );
+  save(userId, [...marks.filter((other) => other.itemId !== itemId), waiting], readable, [
+    [itemId, { markedAt, mark: waiting }],
+  ]);
   notify({ userId, type: 'set' });
   return waiting;
 }
@@ -154,7 +169,7 @@ export function applyMarks<T extends { id: string; mark: Mark; markedAt: string 
 }
 
 function drop(userId: UserId, isDropped: (waiting: WaitingMark) => boolean): void {
-  const marks = readWaitingMarks(userId);
+  const { marks, readable } = read(userId);
   const dropped = marks.filter(isDropped);
   if (dropped.length === 0) {
     return;
@@ -162,6 +177,7 @@ function drop(userId: UserId, isDropped: (waiting: WaitingMark) => boolean): voi
   save(
     userId,
     marks.filter((waiting) => !dropped.includes(waiting)),
+    readable,
     dropped.map(({ itemId, markedAt }) => [itemId, { markedAt, mark: null }])
   );
   notify({ userId, type: 'dropped' });

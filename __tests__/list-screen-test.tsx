@@ -1,5 +1,5 @@
 import { fireEvent, userEvent } from '@testing-library/react-native';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { act, renderRouter, screen, testRouter } from 'expo-router/testing-library';
 import type { ReactNode } from 'react';
 import { Alert, type AlertButton, Text } from 'react-native';
@@ -684,6 +684,40 @@ describe('<ListScreen /> saved copy', () => {
     expect(await screen.findByText(NEVER_OPENED)).toBeOnTheScreen();
     expect(screen.queryByText('Milk')).not.toBeOnTheScreen();
   });
+
+  test('another account that signs in while the list is open does not see it', async () => {
+    await open();
+    await screen.findByText('Milk');
+    goOffline();
+
+    signInAs('user-2');
+    await act(() => router.setParams({ again: '1' }));
+
+    expect(await screen.findByText(NEVER_OPENED)).toBeOnTheScreen();
+    expect(screen.queryByText('Milk')).not.toBeOnTheScreen();
+  });
+
+  // Without the user's session the server deletes nothing, but answers as if it had.
+  test.each([
+    ['Delete list', 'Delete', "Couldn't delete the list. Try again."],
+    ['Remove Milk', 'Remove', "Couldn't remove the product. Try again."],
+  ] as const)(
+    '%s after the session ended says it failed and keeps the copy and marks',
+    async (button, answer, message) => {
+      await open();
+      await screen.findByLabelText('Product');
+      setWaitingMark('user-1', { itemId: MILK_ITEM.id, listId: list.id, mark: 'bought' });
+      const before = new Map(storage);
+      signInAs('user-1', null);
+
+      answerConfirmation(answer);
+      await userEvent.setup().press(screen.getByRole('button', { name: button }));
+
+      expect(await screen.findByText(message)).toBeOnTheScreen();
+      expect(screen.getByText('Milk')).toBeOnTheScreen();
+      expect(storage).toEqual(before);
+    }
+  );
 
   test('deleting removes it only once the server confirmed', async () => {
     mockDeleteList.mockResolvedValueOnce(OFFLINE);

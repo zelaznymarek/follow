@@ -121,8 +121,9 @@ export function removeListItem(id: string): Promise<RequestResult<void>> {
 
 /**
  * Sends one waiting mark. `true` means the item now holds this mark or a later one, `false` that the
- * item does not exist for the signed-in user. The request is cancelled at the deadline; one
- * that reached the server anyway is harmless, because the database ignores a mark older than its own.
+ * item does not exist for the signed-in user. The request is cancelled at the deadline; one that reached
+ * the server anyway is normally ignored as older. Only with a phone clock that is ahead can it replace a
+ * newer mark, because the database stores a future time as its own.
  */
 export function sendItemMark({
   itemId,

@@ -9,27 +9,46 @@ function keyOf(userId: string, name: string): string {
   return `follow:v1:${userId}:${name}`;
 }
 
-/** The stored value, or `null` when there is none or `isValid` rejects it. */
+/**
+ * Like `readStored`, but tells a storage that could not be read (`ok: false`) from a missing value, for
+ * callers that write back what they read.
+ */
+export function tryReadStored<T>(
+  userId: string,
+  name: string,
+  isValid: (value: unknown) => value is T
+): { ok: true; value: T | null } | { ok: false } {
+  const key = keyOf(userId, name);
+  let raw: string | null;
+  try {
+    raw = globalThis.localStorage?.getItem(key) ?? null;
+  } catch (error) {
+    console.warn(`[device-storage] reading ${key} failed`, error);
+    return { ok: false };
+  }
+  if (raw === null) {
+    return { ok: true, value: null };
+  }
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (isValid(value)) {
+      return { ok: true, value };
+    }
+    console.warn(`[device-storage] ${key} has an unexpected shape`);
+  } catch (error) {
+    console.warn(`[device-storage] ${key} is malformed`, error);
+  }
+  return { ok: true, value: null };
+}
+
+/** The stored value, or `null` when there is none, it cannot be read or `isValid` rejects it. */
 export function readStored<T>(
   userId: string,
   name: string,
   isValid: (value: unknown) => value is T
 ): T | null {
-  const key = keyOf(userId, name);
-  try {
-    const raw = globalThis.localStorage?.getItem(key) ?? null;
-    if (raw === null) {
-      return null;
-    }
-    const value: unknown = JSON.parse(raw);
-    if (isValid(value)) {
-      return value;
-    }
-    console.warn(`[device-storage] ${key} has an unexpected shape`);
-  } catch (error) {
-    console.warn(`[device-storage] reading ${key} failed`, error);
-  }
-  return null;
+  const result = tryReadStored(userId, name, isValid);
+  return result.ok ? result.value : null;
 }
 
 /** Stores a value and returns whether it was saved. */

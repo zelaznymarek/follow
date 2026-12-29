@@ -5,6 +5,7 @@ const NOON = Date.parse('2026-12-28T12:00:00.000Z');
 
 const storage = new Map<string, string>();
 let storageFull = false;
+let storageUnreadable = false;
 
 let marks: typeof WaitingMarks;
 let now: jest.SpyInstance;
@@ -27,10 +28,16 @@ function waiting(userId: string | null = 'user-1') {
 beforeEach(() => {
   storage.clear();
   storageFull = false;
+  storageUnreadable = false;
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
     value: {
-      getItem: (key: string) => storage.get(key) ?? null,
+      getItem: (key: string) => {
+        if (storageUnreadable) {
+          throw new Error('SQLITE_BUSY');
+        }
+        return storage.get(key) ?? null;
+      },
       setItem: (key: string, value: string) => {
         if (storageFull) {
           throw new Error('QuotaExceededError');
@@ -244,6 +251,38 @@ describe('when the device cannot save', () => {
 
     expect(waiting(null)).toEqual([['milk', 'bought']]);
     expect(storage.size).toBe(0);
+  });
+});
+
+describe('when the device cannot read', () => {
+  test('a new mark does not erase the stored ones and is saved with the next change', () => {
+    setMark('milk', 'bought');
+    setMark('bread', 'unavailable');
+    storageUnreadable = true;
+
+    setMark('eggs', 'bought');
+    expect(waiting()).toEqual([['eggs', 'bought']]);
+
+    storageUnreadable = false;
+    expect(waiting()).toEqual([
+      ['milk', 'bought'],
+      ['bread', 'unavailable'],
+      ['eggs', 'bought'],
+    ]);
+
+    setMark('tea', 'bought');
+    restart();
+    expect(waiting().map(([itemId]) => itemId)).toEqual(['milk', 'bread', 'eggs', 'tea']);
+  });
+
+  test('dropping the only mark it knows of leaves the stored ones', () => {
+    setMark('milk', 'bought');
+    storageUnreadable = true;
+
+    marks.dropWaitingMark('user-1', setMark('eggs', 'bought'));
+
+    storageUnreadable = false;
+    expect(waiting()).toEqual([['milk', 'bought']]);
   });
 });
 

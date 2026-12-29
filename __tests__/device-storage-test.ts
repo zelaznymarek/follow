@@ -1,4 +1,10 @@
-import { readStored, removeStored, storedNames, writeStored } from '@/lib/device-storage';
+import {
+  readStored,
+  removeStored,
+  storedNames,
+  tryReadStored,
+  writeStored,
+} from '@/lib/device-storage';
 
 const storage = new Map<string, string>();
 const setItem = jest.fn((key: string, value: string) => void storage.set(key, value));
@@ -73,6 +79,19 @@ test.each([
 
   expect(readStored('user-1', 'numbers', isNumbers)).toBeNull();
   expect(warn).toHaveBeenCalledTimes(1);
+});
+
+test('a failed read is told apart from a missing value', () => {
+  expect(tryReadStored('user-1', 'numbers', isNumbers)).toEqual({ ok: true, value: null });
+
+  installStorage({
+    getItem: () => {
+      throw new Error('SQLITE_BUSY');
+    },
+  });
+
+  expect(tryReadStored('user-1', 'numbers', isNumbers)).toEqual({ ok: false });
+  expect(readStored('user-1', 'numbers', isNumbers)).toBeNull();
 });
 
 test('a failed write is logged and reported', () => {
