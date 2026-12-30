@@ -133,7 +133,7 @@ const NEVER_OPENED = "This list hasn't been opened on this phone yet. Connect to
 /** The zone headings and product names from top to bottom, as the shopper reads them. */
 function shownOutline() {
   return screen
-    .getAllByText(/^(Dairy|Bakery|Frozen|Milk|Bread|Peas|Rolls)$/)
+    .getAllByText(/^(Dairy|Chilled|Bakery|Frozen|Milk|Bread|Peas|Rolls)$/)
     .map((node) => node.props.children);
 }
 
@@ -295,6 +295,55 @@ describe('<ListScreen /> products', () => {
     await act(() => router.back());
 
     await waitFor(() => expect(shownOutline()).toEqual(['Bakery', 'Bread', 'Dairy', 'Milk']));
+    expect(screen.getByLabelText('Quantity (optional)')).toHaveDisplayValue('3');
+  });
+
+  test('coming back after a zone was renamed shows every item, under the new name', async () => {
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK_ITEM, BREAD_ITEM] });
+    await openList();
+    await userEvent.setup().type(await screen.findByLabelText('Quantity (optional)'), '3');
+    expect(shownOutline()).toEqual(['Dairy', 'Milk', 'Bakery', 'Bread']);
+
+    await act(() => router.push('/store'));
+    expect(await screen.findByText('Store screen')).toBeOnTheScreen();
+    const chilled: Zone = { ...DAIRY, name: 'Chilled' };
+    mockFetchListItems.mockResolvedValue({
+      ok: true,
+      data: [{ ...MILK_ITEM, zone: chilled }, BREAD_ITEM],
+    });
+    mockFetchStore.mockResolvedValue({ ok: true, data: { ...STORE, zones: [chilled, BAKERY] } });
+    await act(() => router.back());
+
+    await waitFor(() => expect(shownOutline()).toEqual(['Chilled', 'Milk', 'Bakery', 'Bread']));
+    expect(screen.getByLabelText('Quantity (optional)')).toHaveDisplayValue('3');
+  });
+
+  test('coming back after a zone was emptied and deleted shows its item in the new zone', async () => {
+    const frozen: Zone = { id: 'zone-3', name: 'Frozen', position: 3 };
+    const peas: ListItem = {
+      ...BREAD_ITEM,
+      id: 'item-3',
+      product: { id: 'product-3', name: 'Peas' },
+      zone: frozen,
+    };
+    mockFetchListItems.mockResolvedValue({ ok: true, data: [MILK_ITEM, BREAD_ITEM, peas] });
+    await openList();
+    await userEvent.setup().type(await screen.findByLabelText('Quantity (optional)'), '3');
+    expect(shownOutline()).toEqual(['Dairy', 'Milk', 'Bakery', 'Bread', 'Frozen', 'Peas']);
+
+    await act(() => router.push('/store'));
+    expect(await screen.findByText('Store screen')).toBeOnTheScreen();
+    // Milk moved to Bakery and Dairy was deleted meanwhile, which leaves no zone at position 1.
+    mockFetchListItems.mockResolvedValue({
+      ok: true,
+      data: [{ ...MILK_ITEM, zone: BAKERY }, BREAD_ITEM, peas],
+    });
+    mockFetchStore.mockResolvedValue({ ok: true, data: { ...STORE, zones: [BAKERY, frozen] } });
+    await act(() => router.back());
+
+    await waitFor(() =>
+      expect(shownOutline()).toEqual(['Bakery', 'Milk', 'Bread', 'Frozen', 'Peas'])
+    );
     expect(screen.getByLabelText('Quantity (optional)')).toHaveDisplayValue('3');
   });
 
