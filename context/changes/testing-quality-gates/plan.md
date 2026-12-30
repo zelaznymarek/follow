@@ -387,11 +387,11 @@ The agent finds out about a broken test before it hands work back, and the proje
 
 #### Automated
 
-- [x] 2.1 `npx supabase db start` followed by `npx supabase test db` passes locally from an empty volume, or the fallback is used and noted in the workflow
-- [x] 2.2 `ci.yml` contains no `secrets.`, `--remote`, `--linked`, `--yes`, `SUPABASE_YES`, `continue-on-error` or `paths:`
-- [ ] 2.3 Both jobs are green on the PR
-- [ ] 2.4 The Jest log shows the same suite and test counts as a local run
-- [ ] 2.5 The pgTAP log lists every file in `supabase/tests/`
+- [x] 2.1 `npx supabase db start` followed by `npx supabase test db` passes locally from an empty volume, or the fallback is used and noted in the workflow — 815818e
+- [x] 2.2 `ci.yml` contains no `secrets.`, `--remote`, `--linked`, `--yes`, `SUPABASE_YES`, `continue-on-error` or `paths:` — 815818e
+- [x] 2.3 Both jobs are green on the PR — 815818e
+- [x] 2.4 The Jest log shows the same suite and test counts as a local run — 815818e
+- [x] 2.5 The pgTAP log lists every file in `supabase/tests/` — 815818e
 
 #### Manual
 
@@ -401,11 +401,11 @@ The agent finds out about a broken test before it hands work back, and the proje
 
 #### Automated
 
-- [ ] 3.1 `gh api repos/zelaznymarek/follow/rulesets` lists the ruleset as `active` with no bypass actors
-- [ ] 3.2 Every row of the proof table has a red step for the listed reason, recorded in `proof.md` with its run link
-- [ ] 3.3 `gh pr view --json mergeStateStatus` reports `BLOCKED` for the proof PR once it is marked ready for review
-- [ ] 3.4 The proof PR is closed, its branch is gone, and `git log tests` contains none of its commits
-- [ ] 3.5 The `tests` PR is still green
+- [x] 3.1 `gh api repos/zelaznymarek/follow/rulesets` lists the ruleset as `active` with no bypass actors
+- [x] 3.2 Every row of the proof table has a red step for the listed reason, recorded in `proof.md` with its run link
+- [x] 3.3 `gh pr view --json mergeStateStatus` reports `BLOCKED` for the proof PR once it is marked ready for review
+- [x] 3.4 The proof PR is closed, its branch is gone, and `git log tests` contains none of its commits
+- [x] 3.5 The `tests` PR is still green
 
 #### Manual
 
