@@ -415,11 +415,11 @@ The agent finds out about a broken test before it hands work back, and the proje
 
 #### Automated
 
-- [x] 4.1 `npx jest end-of-turn-hook` passes
-- [x] 4.2 Removing the `stop_hook_active` guard makes its test case fail; restore it afterwards
-- [x] 4.3 `npx biome ci .`, `npx tsc --noEmit` and the full Jest suite pass
-- [x] 4.4 `jq . .claude/settings.json` succeeds, and the formatting hook entry is unchanged
-- [ ] 4.5 Both checks are green on the final commit of the `tests` PR
+- [x] 4.1 `npx jest end-of-turn-hook` passes — 44796bf
+- [x] 4.2 Removing the `stop_hook_active` guard makes its test case fail; restore it afterwards — 44796bf
+- [x] 4.3 `npx biome ci .`, `npx tsc --noEmit` and the full Jest suite pass — 44796bf
+- [x] 4.4 `jq . .claude/settings.json` succeeds, and the formatting hook entry is unchanged — 44796bf
+- [x] 4.5 Both checks are green on the final commit of the `tests` PR — 44796bf
 
 #### Manual
 
