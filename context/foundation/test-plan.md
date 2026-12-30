@@ -69,8 +69,8 @@ orchestrator updates Status as artifacts appear on disk.
 |---|------------|-----------------|---------------|------------|--------|---------------|
 | 1 | Route-order integrity | Prove every zone stays exactly once, in the edited order, after edge edits, and that the route is fresh when a view is re-focused | #1, #2 | database integration (pgTAP bootstrap) + integration | complete | context/changes/testing-route-order-integrity/ |
 | 2 | Database access contract | Extend the Phase 1 pgTAP suite; every migration proves owner access and stranger isolation | #3, #4 | database integration (pgTAP, reuses the Phase 1 runner) | complete | context/changes/testing-db-access/ |
-| 3 | No item lost | Prove every list item stays visible exactly once through zone changes (starts after S-04 lands) | #5 | unit + database integration | change opened | context/changes/testing-no-item-lost/ |
-| 4 | Offline and unreachable backend | Prove the session survives and screens show an offline state, not sign-out or emptiness | #6 | integration + manual smoke | not started | — |
+| 3 | No item lost | Prove every list item stays visible exactly once through zone changes (starts after S-04 lands) | #5 | unit + database integration | complete | context/changes/testing-no-item-lost/ |
+| 4 | Offline and unreachable backend | Prove the session survives and screens show an offline state, not sign-out or emptiness | #6 | integration + manual smoke | change opened | context/changes/testing-offline-backend/ |
 | 5 | Quality-gates wiring | Run lint, typecheck, Jest and database tests on every PR; recommend a local post-edit hook | cross-cutting | gates + post-edit hook | not started | — |
 
 ## 4. Stack
