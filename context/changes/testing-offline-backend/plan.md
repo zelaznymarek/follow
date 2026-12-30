@@ -319,19 +319,19 @@ landed although the app says it needs a connection; the 5 s deadline already has
 
 #### Automated
 
-- [x] 2.1 Before the rule is added, the reconnect test fails with a 401 instead of `status: 0`
-- [x] 2.2 Wrapper and client tests pass: `npx jest supabase-fetch supabase-client`
-- [x] 2.3 Full test suite passes: `npm test`
-- [x] 2.4 Lint and types pass: `npm run lint` and `npx tsc --noEmit`
+- [x] 2.1 Before the rule is added, the reconnect test fails with a 401 instead of `status: 0` — 9279167
+- [x] 2.2 Wrapper and client tests pass: `npx jest supabase-fetch supabase-client` — 9279167
+- [x] 2.3 Full test suite passes: `npm test` — 9279167
+- [x] 2.4 Lint and types pass: `npm run lint` and `npx tsc --noEmit` — 9279167
 
 ### Phase 3: Whole-app outage tests
 
 #### Automated
 
-- [ ] 3.1 Outage tests pass: `npx jest unreachable-backend new-device-restore`
-- [ ] 3.2 Each deliberate break turns the matching cases red, and is reverted: remove 540 from the list; skip the empty-404 rule; skip the stored-session rule; add 500 to the list
-- [ ] 3.3 Full test suite passes: `npm test`
-- [ ] 3.4 Lint and types pass: `npm run lint` and `npx tsc --noEmit`
+- [x] 3.1 Outage tests pass: `npx jest unreachable-backend new-device-restore`
+- [x] 3.2 Each deliberate break turns the matching cases red, and is reverted: remove 540 from the list; skip the empty-404 rule; skip the stored-session rule; add 500 to the list
+- [x] 3.3 Full test suite passes: `npm test`
+- [x] 3.4 Lint and types pass: `npm run lint` and `npx tsc --noEmit`
 
 ### Phase 4: Test plan
 
