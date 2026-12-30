@@ -266,8 +266,8 @@ No device check is needed: the app does not change.
 
 #### Automated
 
-- [x] 3.1 §6.4 has no TBD left, and every file it names exists
+- [x] 3.1 §6.4 has no TBD left, and every file it names exists — 348d32c
 
 #### Manual
 
-- [x] 3.2 §6.4 is clear enough to add a similar test without reading this plan, and it describes the known gap correctly
+- [x] 3.2 §6.4 is clear enough to add a similar test without reading this plan, and it describes the known gap correctly — 348d32c
