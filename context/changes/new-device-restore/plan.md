@@ -246,14 +246,14 @@ No data changes. To undo the build step, keep using the previous APK; both share
 
 #### Automated
 
-- [x] 2.1 The local Android fingerprint matches the installed runtime `7c659def…`
-- [x] 2.2 `eas build:view <id> --json` reports `FINISHED`, channel `preview`, the Phase 1 commit and that runtime
-- [x] 2.3 The deploy plan has the S-08 entry with the build ID
+- [x] 2.1 The local Android fingerprint matches the installed runtime `7c659def…` — 2c8ad3f
+- [x] 2.2 `eas build:view <id> --json` reports `FINISHED`, channel `preview`, the Phase 1 commit and that runtime — 2c8ad3f
+- [x] 2.3 The deploy plan has the S-08 entry with the build ID — 2c8ad3f
 
 #### Manual
 
-- [x] 2.4 On the second phone, the first launch after clearing storage shows the sign-in screen
-- [x] 2.5 After sign-in and before any restart, the Lists, Store and Account tabs are there
-- [x] 2.6 The store name and the zones in order match the Pixel 5
-- [x] 2.7 Remembered products from at least three zones are suggested with the same zones as on the Pixel 5
-- [x] 2.8 The Pixel 5 stays signed in and still works
+- [x] 2.4 On the second phone, the first launch after clearing storage shows the sign-in screen — 2c8ad3f
+- [x] 2.5 After sign-in and before any restart, the Lists, Store and Account tabs are there — 2c8ad3f
+- [x] 2.6 The store name and the zones in order match the Pixel 5 — 2c8ad3f
+- [x] 2.7 Remembered products from at least three zones are suggested with the same zones as on the Pixel 5 — 2c8ad3f
+- [x] 2.8 The Pixel 5 stays signed in and still works — 2c8ad3f
