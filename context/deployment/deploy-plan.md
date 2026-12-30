@@ -287,3 +287,21 @@ Phases 1–3, roadmap F-01 `first-android-deploy`, on branch `chore/first-androi
 | Devices verified (by the user, 2026-12-29) | Pixel 5 over OTA: suggestions are visible above the keyboard and one tap picks one; a moved product is under its new heading with its quantity and mark; in airplane mode it stays there and changing a zone says it needs a connection; TalkBack reads suggestions, "On this list" and the zone button |
 | Swipe fix, same day | branch `preview`, group `78f5582e-4979-46d8-8809-885aceb45a3c`, Android update ID `01a2c3c5-e0dc-7bb2-b4b9-ed1ce2f8cb0f`, message "Stop scrolling from marking items on a list", android only, same runtime, commit `e6ece80` (380 tests). Scrolling moved rows sideways and sometimes marked them, a problem from S-05; a row now needs 20 points sideways to move and an 80-point pull to be marked. The user confirmed on the Pixel 5 that it feels good |
 | Review fixes, same day | branch `preview`, group `f2695024-fa2c-43c4-b8f3-e3264d2d7e5e`, Android update ID `01a2c3d1-0fe8-79ea-9842-f6d53b358bf0`, message "Cancel late zone changes and save moves on the phone", android only, same runtime, commit `6ab87fe` (382 tests): a zone change reported as offline is cancelled if it has not been sent yet, and a confirmed move is always written to the copy on the phone. Checked by the user on the Pixel 5 |
+
+### 2026-12-29 — S-08 `new-device-restore`: preview build
+
+| What | Value |
+| --- | --- |
+| Preview build | `0f3bcf3d-7912-4010-aa12-cece516badf8` — `FINISHED` 2026-12-29, APK, internal distribution, channel `preview`, versionCode 1, runtime `7c659defc2f12bd944574fbecaffd57cb2956734`, commit `c44d4de` |
+| Install page | `https://expo.dev/accounts/zelaznym-team/projects/follow/builds/0f3bcf3d-7912-4010-aa12-cece516badf8` |
+| Why | The S-01 APK `2e7aa089` contains only sign-in and account; a new phone would show later features only after an update was downloaded and the app restarted. This APK contains S-02 to S-07 |
+| Runtime | unchanged (a local `expo-updates fingerprint:generate --platform android` matched before building), so installs of both APKs receive the same OTA updates |
+| Checked before building | `/verify` (384 tests) and `npx supabase test db` (10 files, 248 assertions), including the new restore tests |
+| Started by | the user: in the agent sandbox `eas build` fails at `git config core.ignorecase false` |
+| Devices verified (by the user, 2026-12-30) | Samsung Galaxy S22 (Android 16), which never had the app: the first launch shows sign-in; after signing in, before any restart, the Lists, Store and Account tabs are there; store name, zone order and remembered products with their zones match the Pixel 5, which stays signed in and works |
+
+#### Setting up a new phone
+
+- Install this APK or a newer one, not the S-01 APK `2e7aa089`. The APK ages as OTA updates ship: build a new one if it lacks features the phone should have at first launch.
+- Android backup is on (`android.allowBackup` is not set), so Android may restore an old login and saved lists. If the first launch is already signed in, clear the app's storage and sign in. A login copied from another phone can make both phones sign in again; data in the account is not affected.
+- The app has no password reset: a forgotten password is reset in the Supabase dashboard.

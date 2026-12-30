@@ -233,27 +233,27 @@ No data changes. To undo the build step, keep using the previous APK; both share
 
 #### Automated
 
-- [x] 1.1 Database tests pass, including the new file: `npx supabase test db`
-- [x] 1.2 The new app test passes: `npx jest new-device-restore`
-- [x] 1.3 Each new test was seen to fail with a deliberate break that was then undone
-- [x] 1.4 All checks pass: `/verify`
+- [x] 1.1 Database tests pass, including the new file: `npx supabase test db` — c44d4de
+- [x] 1.2 The new app test passes: `npx jest new-device-restore` — c44d4de
+- [x] 1.3 Each new test was seen to fail with a deliberate break that was then undone — c44d4de
+- [x] 1.4 All checks pass: `/verify` — c44d4de
 
 #### Manual
 
-- [x] 1.5 The user has read both tests' names and agrees they describe FR-025
+- [x] 1.5 The user has read both tests' names and agrees they describe FR-025 — c44d4de
 
 ### Phase 2: New Build and Second-Phone Check
 
 #### Automated
 
-- [ ] 2.1 The local Android fingerprint matches the installed runtime `7c659def…`
-- [ ] 2.2 `eas build:view <id> --json` reports `FINISHED`, channel `preview`, the Phase 1 commit and that runtime
-- [ ] 2.3 The deploy plan has the S-08 entry with the build ID
+- [x] 2.1 The local Android fingerprint matches the installed runtime `7c659def…`
+- [x] 2.2 `eas build:view <id> --json` reports `FINISHED`, channel `preview`, the Phase 1 commit and that runtime
+- [x] 2.3 The deploy plan has the S-08 entry with the build ID
 
 #### Manual
 
-- [ ] 2.4 On the second phone, the first launch after clearing storage shows the sign-in screen
-- [ ] 2.5 After sign-in and before any restart, the Lists, Store and Account tabs are there
-- [ ] 2.6 The store name and the zones in order match the Pixel 5
-- [ ] 2.7 Remembered products from at least three zones are suggested with the same zones as on the Pixel 5
-- [ ] 2.8 The Pixel 5 stays signed in and still works
+- [x] 2.4 On the second phone, the first launch after clearing storage shows the sign-in screen
+- [x] 2.5 After sign-in and before any restart, the Lists, Store and Account tabs are there
+- [x] 2.6 The store name and the zones in order match the Pixel 5
+- [x] 2.7 Remembered products from at least three zones are suggested with the same zones as on the Pixel 5
+- [x] 2.8 The Pixel 5 stays signed in and still works
