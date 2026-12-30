@@ -453,51 +453,51 @@ The problem dates from S-05, so it was outside this plan. The user confirmed the
 
 #### Automated
 
-- [x] 1.1 Matching tests pass: `npx jest products-test` — 66ac6d1
-- [x] 1.2 List screen tests pass: `npx jest list-screen` — 66ac6d1
-- [x] 1.3 All checks pass: `/verify` (Biome, `tsc --noEmit`, Jest) — 66ac6d1
+- [x] 1.1 Matching tests pass: `npx jest products-test` — 0b7489d
+- [x] 1.2 List screen tests pass: `npx jest list-screen` — 0b7489d
+- [x] 1.3 All checks pass: `/verify` (Biome, `tsc --noEmit`, Jest) — 0b7489d
 
 #### Manual
 
-- [x] 1.4 On `/kitchen-sink`, all add form states look right in light and dark mode, at phone (390 px) and desktop width — 66ac6d1
-- [x] 1.5 On the web dev server: type part of a name, pick the suggestion, add it with a quantity, and see it under its remembered zone — 66ac6d1
+- [x] 1.4 On `/kitchen-sink`, all add form states look right in light and dark mode, at phone (390 px) and desktop width — 0b7489d
+- [x] 1.5 On the web dev server: type part of a name, pick the suggestion, add it with a quantity, and see it under its remembered zone — 0b7489d
 
 ### Phase 2: Database: change a product's zone
 
 #### Automated
 
-- [x] 2.1 Database tests pass on the local stack: `npx supabase test db` — 88a9ed2
-- [x] 2.2 `src/lib/database.types.ts` contains `set_product_zone` after `sh scripts/gen-types.sh` — 88a9ed2
-- [x] 2.3 Type checking passes: `npx tsc --noEmit` — 88a9ed2
+- [x] 2.1 Database tests pass on the local stack: `npx supabase test db` — 0b7489d
+- [x] 2.2 `src/lib/database.types.ts` contains `set_product_zone` after `sh scripts/gen-types.sh` — 0b7489d
+- [x] 2.3 Type checking passes: `npx tsc --noEmit` — 0b7489d
 
 #### Manual
 
-- [x] 2.4 The schema backup exists and the dry run lists only the `set_product_zone` migration, before the push is approved — 88a9ed2
-- [x] 2.5 After the push, `migration list --remote` shows the migration, and the installed app still opens a list and adds a product — 88a9ed2
+- [x] 2.4 The schema backup exists and the dry run lists only the `set_product_zone` migration, before the push is approved — 0b7489d
+- [x] 2.5 After the push, `migration list --remote` shows the migration, and the installed app still opens a list and adds a product — 0b7489d
 
 ### Phase 3: Change zone on the item row
 
 #### Automated
 
-- [x] 3.1 Data, hook, view and screen tests pass: `npx jest products-test use-list-items list-items-view list-screen` — 3a7430c
-- [x] 3.2 Existing add form tests pass with only the changes this plan names — 3a7430c
-- [x] 3.3 All checks pass: `/verify` (Biome, `tsc --noEmit`, Jest) — 3a7430c
+- [x] 3.1 Data, hook, view and screen tests pass: `npx jest products-test use-list-items list-items-view list-screen` — 0b7489d
+- [x] 3.2 Existing add form tests pass with only the changes this plan names — 0b7489d
+- [x] 3.3 All checks pass: `/verify` (Biome, `tsc --noEmit`, Jest) — 0b7489d
 
 #### Manual
 
-- [x] 3.4 On `/kitchen-sink`, all row and picker states look right in light and dark mode, at phone (390 px) and desktop width, with the three buttons readable — 3a7430c
-- [x] 3.5 On the web dev server: move a product to an existing zone and to a new one; it changes heading at once, a second list with it shows the new zone, and the new zone is last on the Store tab — 3a7430c
+- [x] 3.4 On `/kitchen-sink`, all row and picker states look right in light and dark mode, at phone (390 px) and desktop width, with the three buttons readable — 0b7489d
+- [x] 3.5 On the web dev server: move a product to an existing zone and to a new one; it changes heading at once, a second list with it shows the new zone, and the new zone is last on the Store tab — 0b7489d
 
 ### Phase 4: Device check and rollout
 
 #### Automated
 
-- [x] 4.1 All checks pass on the commit to publish: `/verify` — 3a7430c
-- [x] 4.2 The local Android fingerprint matches the installed runtime — 3a7430c
+- [x] 4.1 All checks pass on the commit to publish: `/verify` — 0b7489d
+- [x] 4.2 The local Android fingerprint matches the installed runtime — 0b7489d
 
 #### Manual
 
-- [x] 4.3 On the Pixel 5, suggestions are visible above the keyboard while typing, and one tap picks a suggestion — 3a7430c
-- [x] 4.4 On the Pixel 5, moving a product to another zone shows it under the new heading with its quantity and mark kept — 3a7430c
-- [x] 4.5 In airplane mode, a moved product is under its new zone on that list, and changing a zone says it needs a connection — 3a7430c
-- [x] 4.6 TalkBack reads suggestions with their zone, "On this list", and the "Change zone for …" button — 3a7430c
+- [x] 4.3 On the Pixel 5, suggestions are visible above the keyboard while typing, and one tap picks a suggestion — 0b7489d
+- [x] 4.4 On the Pixel 5, moving a product to another zone shows it under the new heading with its quantity and mark kept — 0b7489d
+- [x] 4.5 In airplane mode, a moved product is under its new zone on that list, and changing a zone says it needs a connection — 0b7489d
+- [x] 4.6 TalkBack reads suggestions with their zone, "On this list", and the "Change zone for …" button — 0b7489d
