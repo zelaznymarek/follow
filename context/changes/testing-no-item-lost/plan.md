@@ -257,17 +257,17 @@ No device check is needed: the app does not change.
 
 #### Automated
 
-- [x] 2.1 All database tests pass on the local stack: `npx supabase test db`
-- [x] 2.2 Break check: with `on delete cascade` on both `products → zones` and `list_items → products`, steps 4 and 5 go red; reverted
-- [x] 2.3 Break check: a temporary trigger on `public.zones` that deletes the Peas item after an update or delete turns the item reads from step 2 on red; reverted
-- [x] 2.4 The final file contains no break, and no migration is changed: `git status --short supabase`
+- [x] 2.1 All database tests pass on the local stack: `npx supabase test db` — 8274e24
+- [x] 2.2 Break check: with `on delete cascade` on both `products → zones` and `list_items → products`, steps 4 and 5 go red; reverted — 8274e24
+- [x] 2.3 Break check: a temporary trigger on `public.zones` that deletes the Peas item after an update or delete turns the item reads from step 2 on red; reverted — 8274e24
+- [x] 2.4 The final file contains no break, and no migration is changed: `git status --short supabase` — 8274e24
 
 ### Phase 3: Test plan
 
 #### Automated
 
-- [ ] 3.1 §6.4 has no TBD left, and every file it names exists
+- [x] 3.1 §6.4 has no TBD left, and every file it names exists
 
 #### Manual
 
-- [ ] 3.2 §6.4 is clear enough to add a similar test without reading this plan, and it describes the known gap correctly
+- [x] 3.2 §6.4 is clear enough to add a similar test without reading this plan, and it describes the known gap correctly

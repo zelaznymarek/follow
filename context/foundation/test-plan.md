@@ -6,7 +6,7 @@
 >
 > Refresh: re-run `/10x-test-plan --refresh` when stale (see §8).
 >
-> Last updated: 2026-12-28
+> Last updated: 2026-12-30
 
 ## 1. Strategy
 
@@ -211,7 +211,30 @@ Rules:
 
 ### 6.4 Adding a test for list completeness
 
-- TBD — see §3 Phase 3 for the every-item-exactly-once pattern across zone changes.
+Every item on a list must be in the list view exactly once, wherever its zone sorts and whatever happens to the
+zone. An item reaches its zone through its product, so three layers can lose it. Test the one your change touches:
+
+| Question | Layer | Copy |
+|----------|-------|------|
+| Does the account still hold every item after a zone change? | pgTAP | `supabase/tests/list_items_zone_change_test.sql` |
+| Does grouping keep every item, in route order? | unit | `__tests__/zone-groups-test.ts` |
+| Does the open list show the new state when the user comes back? | screen | the "coming back after" tests in `__tests__/list-screen-test.tsx` |
+
+- Compare names or ids, in order, written by hand. Never compare counts: a repeated item hides a lost one.
+- Database: read both lists in full after **every** step (the `items_shown` prepared statement), also after a refused delete. The refusal alone does not show that the items are intact.
+- "A foreign key blocks deleting a zone in use" covers one case. Deleting a zone has four:
+  - its products are on a list: refused, `23503`;
+  - only a remembered product that is on no list uses it: refused, `23503`;
+  - unused: allowed, leaves a gap in the positions;
+  - emptied, its products moved to another zone first: allowed, and the items must be in their new zone.
+- "Moved" means two things: a zone moved on the route (`move_zone`) and a product moved to another zone (`set_product_zone`). Moving a product is also covered by `supabase/tests/set_product_zone_test.sql`.
+- Grouping: include mixed data. After a product moves, its item has the zone as it is now while the others keep it as last loaded (`moveProduct` in `src/hooks/use-list-items.ts`), so two zones can share a position and one zone can come in two versions. The database never returns a tie, so only a unit test covers this.
+- Screen: `shownOutline()` matches a fixed set of names. Add every new zone or product name to its pattern; a missing one is ignored without an error. Pick a change that alters the outline, or the assertion passes before the reload.
+- Prove the test can fail, then revert:
+  - unit: key the groups by `item.zone.position` in `src/lib/zone-groups.ts`;
+  - screen: load on mount only in `src/hooks/use-list-items.ts` (a `useEffect` instead of `useFocusEffect`);
+  - database (local only, right after `select plan(n);`): put `on delete cascade` on `products → zones` and on `list_items → products` (with only the first, the second key still refuses the delete); or add a trigger on `public.zones` that deletes one item after an update or delete.
+- **Known gap (separate change):** a product that was added while the reload after it fails is not shown until a later load succeeds, although the account has it. The screen does not put the new item in its rows itself; it relies on the reload (`refreshAll` in `src/app/(app)/(lists)/lists/[id].tsx`). This contradicts the PRD ("no item added to a list is ever absent from the list view"). It is missing behaviour, not a regression: a test would fail against current code. Fix and test it in its own change. Evidence: `context/changes/testing-no-item-lost/research.md`, finding 6.
 
 ### 6.5 Adding a test for offline and unreachable states
 
@@ -244,6 +267,12 @@ Offline marks (FR-026) are covered at the device-storage and Supabase-client edg
   - `select table_name, grantee, privilege_type from information_schema.role_table_grants where table_schema = 'public' and table_name in ('list_items', 'products', 'shopping_lists', 'stores', 'zones') and grantee in ('anon', 'authenticated') order by 1, 2, 3;` — expected, `authenticated` only: list_items DELETE, INSERT, SELECT; products INSERT, SELECT; shopping_lists DELETE, INSERT, SELECT; stores INSERT, SELECT; zones DELETE, INSERT, SELECT. No `anon` rows.
   - `select table_name, column_name from information_schema.column_privileges where table_schema = 'public' and table_name in ('list_items', 'products', 'shopping_lists', 'stores', 'zones') and grantee = 'authenticated' and privilege_type = 'UPDATE' order by 1, 2;` — expected: list_items quantity; stores name; zones name, position.
 - Known gaps: `table_privs_are` does not check PostgreSQL 17's `MAINTAIN` privilege for `authenticated` (the schema guard does cover it for `anon` and `PUBLIC`); foreign tables are outside the guard. Since S-04 `authenticated` has no UPDATE on `shopping_lists`.
+
+**§3 Phase 3 — No item lost** (`context/changes/testing-no-item-lost/`)
+
+- Research found no defect in the zone-change and sorting paths; S-04, S-06 and S-07 had already tested much of Risk #5. This phase filled the gaps: items read back after each zone change, mixed data in grouping, and the open list after a rename and a delete.
+- The two screen tests go beyond the planned "unit + database integration": only they show the view itself.
+- Not covered: adding a product at the same time as its zone is deleted (pgTAP runs in one session), and a malformed saved copy, which hides the whole list offline (Phase 4).
 
 ## 7. What We Deliberately Don't Test
 
