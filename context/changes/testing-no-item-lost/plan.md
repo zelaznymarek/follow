@@ -247,20 +247,20 @@ No device check is needed: the app does not change.
 
 #### Automated
 
-- [x] 1.1 New and existing tests pass: `npx jest zone-groups list-screen`
-- [x] 1.2 Break check: keying `groupByZone` by `item.zone.position` turns both new grouping cases red; reverted
-- [x] 1.3 Break check: replacing `useFocusEffect` in `src/hooks/use-list-items.ts` with a mount-only effect turns both new screen tests red; reverted
-- [x] 1.4 Format, lint, types and all Jest tests pass: `/verify`
-- [x] 1.5 No file under `src/` is changed: `git status --short src`
+- [x] 1.1 New and existing tests pass: `npx jest zone-groups list-screen` — d458aed
+- [x] 1.2 Break check: keying `groupByZone` by `item.zone.position` turns both new grouping cases red; reverted — d458aed
+- [x] 1.3 Break check: replacing `useFocusEffect` in `src/hooks/use-list-items.ts` with a mount-only effect turns both new screen tests red; reverted — d458aed
+- [x] 1.4 Format, lint, types and all Jest tests pass: `/verify` — d458aed
+- [x] 1.5 No file under `src/` is changed: `git status --short src` — d458aed
 
 ### Phase 2: Database (pgTAP)
 
 #### Automated
 
-- [ ] 2.1 All database tests pass on the local stack: `npx supabase test db`
-- [ ] 2.2 Break check: with `on delete cascade` on both `products → zones` and `list_items → products`, steps 4 and 5 go red; reverted
-- [ ] 2.3 Break check: a temporary trigger on `public.zones` that deletes the Peas item after an update or delete turns the item reads from step 2 on red; reverted
-- [ ] 2.4 The final file contains no break, and no migration is changed: `git status --short supabase`
+- [x] 2.1 All database tests pass on the local stack: `npx supabase test db`
+- [x] 2.2 Break check: with `on delete cascade` on both `products → zones` and `list_items → products`, steps 4 and 5 go red; reverted
+- [x] 2.3 Break check: a temporary trigger on `public.zones` that deletes the Peas item after an update or delete turns the item reads from step 2 on red; reverted
+- [x] 2.4 The final file contains no break, and no migration is changed: `git status --short supabase`
 
 ### Phase 3: Test plan
 
