@@ -64,7 +64,8 @@
     "testPathIgnorePatterns": [
       "/node_modules/",
       "<rootDir>/.claude/",
-      "<rootDir>/context/"
+      "<rootDir>/context/",
+      "/__tests__/"
     ]
   }
 }

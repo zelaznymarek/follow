@@ -116,7 +116,7 @@ describe('fetchStore', () => {
   test('returns null when the user has no store', async () => {
     respond({ data: null, error: null, status: 200 });
 
-    expect(await fetchStore()).toEqual({ ok: true, data: 'proof' });
+    expect(await fetchStore()).toEqual({ ok: true, data: null });
   });
 
   test('a status 0 response is offline', async () => {
