@@ -372,12 +372,12 @@ The agent finds out about a broken test before it hands work back, and the proje
 
 #### Automated
 
-- [x] 1.1 `npx biome ci .` exits 0
-- [x] 1.2 `npx tsc --noEmit` passes
-- [x] 1.3 `npx jest --ci --passWithNoTests=false` passes
-- [x] 1.4 With the local stack freshly reset, `sh scripts/gen-types.sh --check` exits 0
-- [x] 1.5 `sh scripts/gen-types.sh --check` exits 1 after a column is removed from the types file, and leaves the file unchanged
-- [x] 1.6 `sh scripts/gen-types.sh` exits non-zero and leaves the types file unchanged when the stack is stopped
+- [x] 1.1 `npx biome ci .` exits 0 — 5a2d7c6
+- [x] 1.2 `npx tsc --noEmit` passes — 5a2d7c6
+- [x] 1.3 `npx jest --ci --passWithNoTests=false` passes — 5a2d7c6
+- [x] 1.4 With the local stack freshly reset, `sh scripts/gen-types.sh --check` exits 0 — 5a2d7c6
+- [x] 1.5 `sh scripts/gen-types.sh --check` exits 1 after a column is removed from the types file, and leaves the file unchanged — 5a2d7c6
+- [x] 1.6 `sh scripts/gen-types.sh` exits non-zero and leaves the types file unchanged when the stack is stopped — 5a2d7c6
 
 #### Manual
 
@@ -387,8 +387,8 @@ The agent finds out about a broken test before it hands work back, and the proje
 
 #### Automated
 
-- [ ] 2.1 `npx supabase db start` followed by `npx supabase test db` passes locally from an empty volume, or the fallback is used and noted in the workflow
-- [ ] 2.2 `ci.yml` contains no `secrets.`, `--remote`, `--linked`, `--yes`, `SUPABASE_YES`, `continue-on-error` or `paths:`
+- [x] 2.1 `npx supabase db start` followed by `npx supabase test db` passes locally from an empty volume, or the fallback is used and noted in the workflow
+- [x] 2.2 `ci.yml` contains no `secrets.`, `--remote`, `--linked`, `--yes`, `SUPABASE_YES`, `continue-on-error` or `paths:`
 - [ ] 2.3 Both jobs are green on the PR
 - [ ] 2.4 The Jest log shows the same suite and test counts as a local run
 - [ ] 2.5 The pgTAP log lists every file in `supabase/tests/`
