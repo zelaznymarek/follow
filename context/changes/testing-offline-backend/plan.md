@@ -328,18 +328,18 @@ landed although the app says it needs a connection; the 5 s deadline already has
 
 #### Automated
 
-- [x] 3.1 Outage tests pass: `npx jest unreachable-backend new-device-restore`
-- [x] 3.2 Each deliberate break turns the matching cases red, and is reverted: remove 540 from the list; skip the empty-404 rule; skip the stored-session rule; add 500 to the list
-- [x] 3.3 Full test suite passes: `npm test`
-- [x] 3.4 Lint and types pass: `npm run lint` and `npx tsc --noEmit`
+- [x] 3.1 Outage tests pass: `npx jest unreachable-backend new-device-restore` — 5b2e753
+- [x] 3.2 Each deliberate break turns the matching cases red, and is reverted: remove 540 from the list; skip the empty-404 rule; skip the stored-session rule; add 500 to the list — 5b2e753
+- [x] 3.3 Full test suite passes: `npm test` — 5b2e753
+- [x] 3.4 Lint and types pass: `npm run lint` and `npx tsc --noEmit` — 5b2e753
 
 ### Phase 4: Test plan
 
 #### Automated
 
-- [ ] 4.1 No TBD is left in §6.5: `grep -n "TBD — see §3 Phase 4" context/foundation/test-plan.md` finds nothing
-- [ ] 4.2 Every file and test named in §6.5 exists
+- [x] 4.1 No TBD is left in §6.5: `grep -n "TBD — see §3 Phase 4" context/foundation/test-plan.md` finds nothing
+- [x] 4.2 Every file and test named in §6.5 exists
 
 #### Manual
 
-- [ ] 4.3 You have read §6.5 and §6.6, and agree with the checklist and the pending phone check
+- [x] 4.3 You have read §6.5 and §6.6, and agree with the checklist and the pending phone check

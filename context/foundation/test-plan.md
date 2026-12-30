@@ -77,7 +77,7 @@ orchestrator updates Status as artifacts appear on disk.
 
 The classic test base for this project. AI-native tools (if any) carry a
 `checked:` date so future readers can see which lines need re-verification.
-Test base profile: `meaningful` — Jest configured, 37 test files under
+Test base profile: `meaningful` — Jest configured, 40 test files under
 `__tests__/` spread across screens, data modules, hooks and the session
 provider; 10 pgTAP test files under `supabase/tests/`; no device e2e, no CI
 test run.
@@ -253,7 +253,44 @@ Offline marks (FR-026) are covered at the device-storage and Supabase-client edg
 - Screen tests that render `./src/app` mock `@/lib/mark-sender`, because the signed-in layout starts it.
 - Don't: mock `sendItemMark`'s result (it hides that `401` is an `error`, not `offline`); assert only that a request was made.
 - Prove the test can fail: drop the mark on `error` in `src/lib/mark-sender.ts`; the `401` test must go red. Revert.
-- TBD — see §3 Phase 4 for the other screens (unreachable, timeout, 5xx) and the device smoke checklist.
+
+**When the backend cannot be reached.** `src/lib/supabase-fetch.ts` is the only place that decides this. It is the `fetch` of both
+Supabase clients and rejects with a `TypeError`, as a missing network does. auth-js then keeps the session, `request.ts` reports
+`offline`, and screens need no code of their own. It rejects in two cases:
+
+- the answer is 502–504, 520–530, 540 (project paused), 544, or 404 with an empty body;
+- a `/rest/v1/` request would go out without the user's token although a session is stored. It is not sent. This happens while an
+  expired token cannot be refreshed.
+
+A plain 500 and a Wi-Fi login page (HTML with status 200) stay an `error` while the token is valid. With an expired token they show
+as offline, because the token cannot be refreshed.
+
+| Question | Copy |
+|----------|------|
+| Does this answer count as unreachable? Is this request held back? | `__tests__/supabase-fetch-test.ts` |
+| Does auth-js keep or remove the session? | `__tests__/supabase-client-test.ts` |
+| What does the shopper see, and is the saved data still there? | `__tests__/unreachable-backend-test.tsx` |
+
+- Fake `globalThis.fetch` and `localStorage` only. A faked `getSession()` or data module hides the sign-out, because auth-js never decides about the session.
+- Write statuses, texts and stored JSON by hand; do not import them from the app.
+- For a new kind of outage, add a row to the table in `unreachable-backend-test.tsx`, with a valid and an expired token. For a new screen, add its texts to `TEXTS` and open it in the same test.
+- Assert the exact text, that `follow-auth` and the saved copies are still stored, and that no "empty" text is shown. Earlier tabs stay mounted, so never count alerts.
+- Fake timers: `renderRouter` turns them on, so a real wait hangs without output. Use `await act(async () => { await jest.advanceTimersByTimeAsync(ms); })`, in separate steps: 3 s for start-up, then 5 s for loading. The signed-in screens mount only when the first `act` ends.
+- With an expired token auth-js retries the refresh for about 30 s, then does not ask the server again for 60 s. Wait 35 s for the first and 61 s for the second.
+- Give each test its own user id (the data modules remember removed lists per user), create the client after `renderRouter`, and call `stopAutoRefresh()` at the end.
+- Prove the test can fail, in `src/lib/supabase-fetch.ts`, then revert:
+  - remove 540: the 540 cases, sign-in and both Retry tests go red;
+  - skip the empty-404 rule: the 404 cases go red, and the waiting mark is lost;
+  - skip the stored-session rule: Retry with an expired token goes red, and so do the screens opened late on a 500 and on a login page;
+  - add 500: the 500 case with a valid token goes red.
+- The waiting mark after a 540 does not guard the 540 rule: marks are also kept after an ordinary error.
+
+**Checklist for the Pixel 5 in airplane mode** (required by §5 before an OTA update that touches offline behaviour):
+
+1. Open a list online, close the app, go offline, start it: signed in, with the saved list and the offline message.
+2. The same with an expired token (app closed for over an hour, or overnight): still signed in.
+3. Offline, open a list never opened on this phone, and the Store tab: the offline message, not emptiness.
+4. Reconnect and press Retry: no error; the data loads within about a minute.
 
 ### 6.6 Per-rollout-phase notes
 
@@ -274,6 +311,14 @@ Offline marks (FR-026) are covered at the device-storage and Supabase-client edg
 - Research found no defect in the zone-change and sorting paths; S-04, S-06 and S-07 had already tested much of Risk #5. This phase filled the gaps: items read back after each zone change, mixed data in grouping, and the open list after a rename and a delete.
 - The two screen tests go beyond the planned "unit + database integration": only they show the view itself.
 - Not covered: adding a product at the same time as its zone is deleted (pgTAP runs in one session), and a malformed saved copy, which hides the whole list offline (Phase 4).
+
+**§3 Phase 4 — Offline and unreachable backend** (`context/changes/testing-offline-backend/`)
+
+- Defect found and fixed: a paused project (540), a 544 or an empty 404 during a token refresh signed the shopper out and deleted the stored session. Most outages also showed an error instead of the offline message, and an empty 404 deleted the saved list and its waiting marks. Fix: `src/lib/supabase-fetch.ts`.
+- **Phone check NOT RUN.** The §6.5 checklist is due on the Pixel 5 before the OTA update that ships this fix (§5). Only Jest has run the new `fetch` wrapper, not the phone's own `fetch`.
+- The real answer of a paused project was never observed. 540 comes from Supabase's documentation, and its body and headers are unknown.
+- Known limit, accepted in the plan: for up to about a minute after reconnecting with an expired token, Retry can still say offline, and nothing reloads by itself.
+- **Known gap (separate change: `context/changes/keep-readable-saved-items/`):** one malformed item in a saved copy hides the whole list offline. Not covered here. Evidence: `context/changes/testing-offline-backend/research.md`, finding 4.
 
 ## 7. What We Deliberately Don't Test
 
