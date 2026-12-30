@@ -70,17 +70,17 @@ orchestrator updates Status as artifacts appear on disk.
 | 1 | Route-order integrity | Prove every zone stays exactly once, in the edited order, after edge edits, and that the route is fresh when a view is re-focused | #1, #2 | database integration (pgTAP bootstrap) + integration | complete | context/changes/testing-route-order-integrity/ |
 | 2 | Database access contract | Extend the Phase 1 pgTAP suite; every migration proves owner access and stranger isolation | #3, #4 | database integration (pgTAP, reuses the Phase 1 runner) | complete | context/changes/testing-db-access/ |
 | 3 | No item lost | Prove every list item stays visible exactly once through zone changes (starts after S-04 lands) | #5 | unit + database integration | complete | context/changes/testing-no-item-lost/ |
-| 4 | Offline and unreachable backend | Prove the session survives and screens show an offline state, not sign-out or emptiness | #6 | integration + manual smoke | change opened | context/changes/testing-offline-backend/ |
-| 5 | Quality-gates wiring | Run lint, typecheck, Jest and database tests on every PR; recommend a local post-edit hook | cross-cutting | gates + post-edit hook | not started | — |
+| 4 | Offline and unreachable backend | Prove the session survives and screens show an offline state, not sign-out or emptiness | #6 | integration + manual smoke | complete | context/changes/testing-offline-backend/ |
+| 5 | Quality-gates wiring | Run lint, typecheck, Jest and database tests on every PR; run Jest locally at the end of an agent turn | cross-cutting | gates + end-of-turn hook | complete | context/changes/testing-quality-gates/ |
 
 ## 4. Stack
 
 The classic test base for this project. AI-native tools (if any) carry a
 `checked:` date so future readers can see which lines need re-verification.
-Test base profile: `meaningful` — Jest configured, 40 test files under
+Test base profile: `meaningful` — Jest configured, 41 test files under
 `__tests__/` spread across screens, data modules, hooks and the session
-provider; 10 pgTAP test files under `supabase/tests/`; no device e2e, no CI
-test run.
+provider; 10 pgTAP test files under `supabase/tests/`; no device e2e. CI runs
+both suites on every PR to `main` (`.github/workflows/ci.yml`).
 
 | Layer | Tool | Version | Notes |
 |-------|------|---------|-------|
@@ -89,7 +89,7 @@ test run.
 | network edge mocking | Jest mocks at the fetch / Supabase client boundary | n/a | Never mock the module under test. |
 | database (RLS, grants, functions) | pgTAP via `supabase test db` (Supabase CLI) | 3.2.0 | Existing — `supabase/tests/`; helpers pinned to basejump 0.0.6, vendored (no network); local stack only (§6.3); checked: 2026-12-28. |
 | e2e on device | none — manual smoke on the Pixel 5 | n/a | Device automation not justified at this scale (cost × signal). |
-| (optional) AI-native | Claude Code post-edit hook running related Jest tests — checked: 2026-11-22 | n/a | When NOT to use: as a substitute for the CI gate, or for database tests that need the local stack running. |
+| (optional) AI-native | Claude Code Stop hook running the whole Jest suite when code changed (`.claude/hooks/end-of-turn-tests.sh`) — checked: 2026-12-30 | n/a | When NOT to use: as a substitute for the CI gate, or for database tests that need the local stack running. |
 
 **Stack grounding tools (current session):**
 - Docs: Context7 — confirmed Supabase RLS testing with pgTAP and `supabase test db`; checked: 2026-11-22
@@ -105,11 +105,12 @@ phase lands; before that, the gate is `planned`.
 
 | Gate | Where | Required? | Catches |
 |------|-------|-----------|---------|
-| Biome lint + format, `tsc --noEmit` | local (`/verify`) + CI | required locally; in CI after §3 Phase 5 | syntax, type and style drift |
-| Jest unit + integration | local + CI | required locally; in CI after §3 Phase 5 | staleness and offline-state regressions |
-| `supabase test db` (pgTAP) | local + CI | required after §3 Phase 1; in CI after §3 Phase 5 | route-order corruption; migrations that break owner access or isolation |
+| Biome lint + format, `tsc --noEmit` | local (`/verify`) + CI job `checks` | required | syntax, type and style drift |
+| Jest unit + integration | local + CI job `checks` | required | staleness and offline-state regressions |
+| `supabase test db` (pgTAP) | local + CI job `database` | required | route-order corruption; migrations that break owner access or isolation |
+| `sh scripts/gen-types.sh --check` | CI job `database` | required | a migration without regenerated `database.types.ts` |
 | `db push --remote --dry-run` + human approval | local | required (CLAUDE.md) | unintended remote schema changes |
-| post-edit hook | local (agent loop) | recommended after §3 Phase 5 | regressions at edit time |
+| end-of-turn Jest hook | local (agent loop) | recommended | regressions before the agent hands work back |
 | manual smoke on Pixel 5 (airplane mode) | device, before OTA to `preview` | required after §3 Phase 4 for offline-touching changes | device-only offline and session failures |
 
 ## 6. Cookbook Patterns
@@ -182,7 +183,7 @@ Database tests run with pgTAP against the local Supabase stack only. Examples:
   ```
 
 - Data that must survive a new session: `supabase/tests/new_device_restore_test.sql` saves as one user, calls `tests.clear_authentication()`, signs the same user in again and reads the data back.
-- CI wiring is §3 Phase 5.
+- CI: the `database` job in `.github/workflows/ci.yml` runs `npx supabase db start` on a clean runner (Postgres only, all migrations from zero), then the type check and `npx supabase test db`. It has no Supabase secrets, so it cannot reach the hosted project; keep it that way.
 
 **Access contract: every migration that adds a table or a callable function ships with this.**
 Three files pin it (Risks #3, #4):
@@ -320,6 +321,15 @@ as offline, because the token cannot be refreshed.
 - Known limit, accepted in the plan: for up to about a minute after reconnecting with an expired token, Retry can still say offline, and nothing reloads by itself.
 - **Known gap (separate change: `context/changes/keep-readable-saved-items/`):** one malformed item in a saved copy hides the whole list offline. Not covered here. Evidence: `context/changes/testing-offline-backend/research.md`, finding 4.
 
+**§3 Phase 5 — Quality gates** (`context/changes/testing-quality-gates/`)
+
+- PRs to `main` need the jobs `checks` and `database`, for the repo admin too. GitHub does not read `.github/rulesets/main.json` by itself: after editing it, apply it with `gh api -X PUT repos/<owner>/<repo>/rulesets/<id> --input .github/rulesets/main.json`.
+- Each gate was seen failing, with GitHub blocking the merge: `context/changes/testing-quality-gates/proof.md`. A new gate needs the same proof: break it on a throwaway branch from the PR, read in the log that it failed for the intended reason, close the PR unmerged and delete the branch. Never try to merge it; read `gh pr view --json mergeStateStatus`.
+- Ways a gate can pass without checking anything, all closed here: `npm run lint` skips formatting; `jest-expo` lets an empty run pass (`--passWithNoTests=false`); `test.only` and `test.skip` are only warnings by default; a job skipped by `if:` counts as a success; a `paths:` filter leaves the required check pending.
+- Emergency exit when GitHub Actions or the Docker registry is down: set the ruleset's enforcement to `disabled` on GitHub, merge, set it back to `active`. Disable it as well before removing or renaming a job, or every PR stays blocked. A run can also wait for a runner: the first one waited about 40 minutes.
+- The hook runs at the end of a turn, not after each edit as first planned: `--findRelatedTests` does not see the 4 test files that render `./src/app`, and the whole suite takes about 7 s. It sends the agent back once, then warns the user.
+- Not covered: `test.todo`; pgTAP `skip()` and `todo()`; other Biome warnings; whether the hosted schema matches the migrations.
+
 ## 7. What We Deliberately Don't Test
 
 Exclusions agreed during the rollout (Phase 2 interview, Q5). Future
@@ -332,8 +342,8 @@ contributors should respect these unless the underlying assumption changes.
 ## 8. Freshness Ledger
 
 - Strategy (§1–§5) last reviewed: 2026-11-22
-- Stack versions last verified: 2026-11-22
-- AI-native tool references last verified: 2026-11-22
+- Stack versions last verified: 2026-11-22 (CI tools: 2026-12-30)
+- AI-native tool references last verified: 2026-12-30
 
 Refresh (`/10x-test-plan --refresh`) when:
 

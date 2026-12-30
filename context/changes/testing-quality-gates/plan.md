@@ -401,11 +401,11 @@ The agent finds out about a broken test before it hands work back, and the proje
 
 #### Automated
 
-- [x] 3.1 `gh api repos/zelaznymarek/follow/rulesets` lists the ruleset as `active` with no bypass actors
-- [x] 3.2 Every row of the proof table has a red step for the listed reason, recorded in `proof.md` with its run link
-- [x] 3.3 `gh pr view --json mergeStateStatus` reports `BLOCKED` for the proof PR once it is marked ready for review
-- [x] 3.4 The proof PR is closed, its branch is gone, and `git log tests` contains none of its commits
-- [x] 3.5 The `tests` PR is still green
+- [x] 3.1 `gh api repos/zelaznymarek/follow/rulesets` lists the ruleset as `active` with no bypass actors — 6a7c108
+- [x] 3.2 Every row of the proof table has a red step for the listed reason, recorded in `proof.md` with its run link — 6a7c108
+- [x] 3.3 `gh pr view --json mergeStateStatus` reports `BLOCKED` for the proof PR once it is marked ready for review — 6a7c108
+- [x] 3.4 The proof PR is closed, its branch is gone, and `git log tests` contains none of its commits — 6a7c108
+- [x] 3.5 The `tests` PR is still green — 6a7c108
 
 #### Manual
 
@@ -415,10 +415,10 @@ The agent finds out about a broken test before it hands work back, and the proje
 
 #### Automated
 
-- [ ] 4.1 `npx jest end-of-turn-hook` passes
-- [ ] 4.2 Removing the `stop_hook_active` guard makes its test case fail; restore it afterwards
-- [ ] 4.3 `npx biome ci .`, `npx tsc --noEmit` and the full Jest suite pass
-- [ ] 4.4 `jq . .claude/settings.json` succeeds, and the formatting hook entry is unchanged
+- [x] 4.1 `npx jest end-of-turn-hook` passes
+- [x] 4.2 Removing the `stop_hook_active` guard makes its test case fail; restore it afterwards
+- [x] 4.3 `npx biome ci .`, `npx tsc --noEmit` and the full Jest suite pass
+- [x] 4.4 `jq . .claude/settings.json` succeeds, and the formatting hook entry is unchanged
 - [ ] 4.5 Both checks are green on the final commit of the `tests` PR
 
 #### Manual
