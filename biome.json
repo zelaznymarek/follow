@@ -7,7 +7,14 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!context", "!.claude", "!assets", "!src/lib/database.types.ts"]
+    "includes": [
+      "**",
+      "!context",
+      "!.claude",
+      "!assets",
+      "!src/lib/database.types.ts",
+      "!CLAUDE.md"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -26,6 +33,10 @@
             "skip": ["ThemedText", "TabButton", "NativeTabs.Trigger.Label"]
           }
         }
+      },
+      "suspicious": {
+        "noFocusedTests": "error",
+        "noSkippedTests": "error"
       }
     }
   },
