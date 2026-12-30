@@ -1,7 +1,7 @@
 ---
 change_id: testing-offline-backend
 title: Test session survival and offline states when the backend is unreachable
-status: implementing
+status: implemented
 created: 2026-12-30
 updated: 2026-12-30
 archived_at: null

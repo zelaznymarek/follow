@@ -337,9 +337,9 @@ landed although the app says it needs a connection; the 5 s deadline already has
 
 #### Automated
 
-- [x] 4.1 No TBD is left in §6.5: `grep -n "TBD — see §3 Phase 4" context/foundation/test-plan.md` finds nothing
-- [x] 4.2 Every file and test named in §6.5 exists
+- [x] 4.1 No TBD is left in §6.5: `grep -n "TBD — see §3 Phase 4" context/foundation/test-plan.md` finds nothing — c304779
+- [x] 4.2 Every file and test named in §6.5 exists — c304779
 
 #### Manual
 
-- [x] 4.3 You have read §6.5 and §6.6, and agree with the checklist and the pending phone check
+- [x] 4.3 You have read §6.5 and §6.6, and agree with the checklist and the pending phone check — c304779
