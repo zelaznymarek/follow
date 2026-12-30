@@ -77,9 +77,10 @@ orchestrator updates Status as artifacts appear on disk.
 
 The classic test base for this project. AI-native tools (if any) carry a
 `checked:` date so future readers can see which lines need re-verification.
-Test base profile: `meaningful` — Jest configured, 21 test files under
+Test base profile: `meaningful` — Jest configured, 37 test files under
 `__tests__/` spread across screens, data modules, hooks and the session
-provider; no database tests, no device e2e, no CI test run.
+provider; 10 pgTAP test files under `supabase/tests/`; no device e2e, no CI
+test run.
 
 | Layer | Tool | Version | Notes |
 |-------|------|---------|-------|
@@ -234,7 +235,7 @@ zone. An item reaches its zone through its product, so three layers can lose it.
   - unit: key the groups by `item.zone.position` in `src/lib/zone-groups.ts`;
   - screen: load on mount only in `src/hooks/use-list-items.ts` (a `useEffect` instead of `useFocusEffect`);
   - database (local only, right after `select plan(n);`): put `on delete cascade` on `products → zones` and on `list_items → products` (with only the first, the second key still refuses the delete); or add a trigger on `public.zones` that deletes one item after an update or delete.
-- **Known gap (separate change):** a product that was added while the reload after it fails is not shown until a later load succeeds, although the account has it. The screen does not put the new item in its rows itself; it relies on the reload (`refreshAll` in `src/app/(app)/(lists)/lists/[id].tsx`). This contradicts the PRD ("no item added to a list is ever absent from the list view"). It is missing behaviour, not a regression: a test would fail against current code. Fix and test it in its own change. Evidence: `context/changes/testing-no-item-lost/research.md`, finding 6.
+- **Known gap (separate change: `context/changes/show-added-product/`):** a product that was added while the reload after it fails is not shown until a later load succeeds, although the account has it. The screen does not put the new item in its rows itself; it relies on the reload (`refreshAll` in `src/app/(app)/(lists)/lists/[id].tsx`). This contradicts the PRD ("no item added to a list is ever absent from the list view"). It is missing behaviour, not a regression: a test would fail against current code. Fix and test it in its own change. Evidence: `context/changes/testing-no-item-lost/research.md`, finding 6.
 
 ### 6.5 Adding a test for offline and unreachable states
 

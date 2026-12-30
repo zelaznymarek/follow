@@ -1,7 +1,7 @@
 ---
 change_id: testing-no-item-lost
 title: Prove no list item is lost after zone changes or sorting (test rollout Phase 3)
-status: implemented
+status: impl_reviewed
 created: 2026-12-30
 updated: 2026-12-30
 archived_at: null
