@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 import type { Database } from '@/lib/database.types';
+import { createSupabaseFetch } from '@/lib/supabase-fetch';
 
 /** Storage key of the persisted auth session; the session provider reads it for the offline rule. */
 export const SUPABASE_STORAGE_KEY = 'follow-auth';
@@ -33,6 +34,12 @@ export function getSupabase(): SupabaseClient<Database> {
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: false,
+      },
+      global: {
+        fetch: createSupabaseFetch(
+          key,
+          () => window.localStorage.getItem(SUPABASE_STORAGE_KEY) !== null
+        ),
       },
     });
   }

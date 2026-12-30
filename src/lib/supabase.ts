@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AppState } from 'react-native';
 
 import type { Database } from '@/lib/database.types';
+import { createSupabaseFetch } from '@/lib/supabase-fetch';
 
 /** Storage key of the persisted auth session; the session provider reads it for the offline rule. */
 export const SUPABASE_STORAGE_KEY = 'follow-auth';
@@ -24,6 +25,9 @@ const supabase = createClient<Database>(url, key, {
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
+  },
+  global: {
+    fetch: createSupabaseFetch(key, () => localStorage.getItem(SUPABASE_STORAGE_KEY) !== null),
   },
 });
 

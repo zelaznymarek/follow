@@ -233,27 +233,27 @@ No data changes. To undo the build step, keep using the previous APK; both share
 
 #### Automated
 
-- [x] 1.1 Database tests pass, including the new file: `npx supabase test db` — c44d4de
-- [x] 1.2 The new app test passes: `npx jest new-device-restore` — c44d4de
-- [x] 1.3 Each new test was seen to fail with a deliberate break that was then undone — c44d4de
-- [x] 1.4 All checks pass: `/verify` — c44d4de
+- [x] 1.1 Database tests pass, including the new file: `npx supabase test db` — d927f37
+- [x] 1.2 The new app test passes: `npx jest new-device-restore` — d927f37
+- [x] 1.3 Each new test was seen to fail with a deliberate break that was then undone — d927f37
+- [x] 1.4 All checks pass: `/verify` — d927f37
 
 #### Manual
 
-- [x] 1.5 The user has read both tests' names and agrees they describe FR-025 — c44d4de
+- [x] 1.5 The user has read both tests' names and agrees they describe FR-025 — d927f37
 
 ### Phase 2: New Build and Second-Phone Check
 
 #### Automated
 
-- [x] 2.1 The local Android fingerprint matches the installed runtime `7c659def…` — 2c8ad3f
-- [x] 2.2 `eas build:view <id> --json` reports `FINISHED`, channel `preview`, the Phase 1 commit and that runtime — 2c8ad3f
-- [x] 2.3 The deploy plan has the S-08 entry with the build ID — 2c8ad3f
+- [x] 2.1 The local Android fingerprint matches the installed runtime `7c659def…` — d927f37
+- [x] 2.2 `eas build:view <id> --json` reports `FINISHED`, channel `preview`, the Phase 1 commit and that runtime — d927f37
+- [x] 2.3 The deploy plan has the S-08 entry with the build ID — d927f37
 
 #### Manual
 
-- [x] 2.4 On the second phone, the first launch after clearing storage shows the sign-in screen — 2c8ad3f
-- [x] 2.5 After sign-in and before any restart, the Lists, Store and Account tabs are there — 2c8ad3f
-- [x] 2.6 The store name and the zones in order match the Pixel 5 — 2c8ad3f
-- [x] 2.7 Remembered products from at least three zones are suggested with the same zones as on the Pixel 5 — 2c8ad3f
-- [x] 2.8 The Pixel 5 stays signed in and still works — 2c8ad3f
+- [x] 2.4 On the second phone, the first launch after clearing storage shows the sign-in screen — d927f37
+- [x] 2.5 After sign-in and before any restart, the Lists, Store and Account tabs are there — d927f37
+- [x] 2.6 The store name and the zones in order match the Pixel 5 — d927f37
+- [x] 2.7 Remembered products from at least three zones are suggested with the same zones as on the Pixel 5 — d927f37
+- [x] 2.8 The Pixel 5 stays signed in and still works — d927f37

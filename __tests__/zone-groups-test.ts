@@ -65,6 +65,28 @@ describe('groupByZone', () => {
     ]);
   });
 
+  // After a product moved, its item has the zone as it is now, while the others keep it as last loaded.
+  test('different zones at the same position stay separate', () => {
+    const dairy = { ...DAIRY, position: 1 };
+    const bakery = { ...BAKERY, position: 1 };
+
+    expect(outline([item('milk', dairy), item('bread', bakery), item('butter', dairy)])).toEqual([
+      ['dairy', ['milk', 'butter']],
+      ['bakery', ['bread']],
+    ]);
+  });
+
+  test('a zone loaded before and after it was renamed and moved is one group', () => {
+    const before = { id: 'dairy', name: 'Dairy', position: 3 };
+    const peasZone = { ...FROZEN, position: 2 };
+    const after = { id: 'dairy', name: 'Chilled', position: 1 };
+
+    expect(outline([item('milk', before), item('peas', peasZone), item('butter', after)])).toEqual([
+      ['frozen', ['peas']],
+      ['dairy', ['milk', 'butter']],
+    ]);
+  });
+
   test('an empty list has no groups', () => {
     expect(groupByZone([])).toEqual([]);
   });

@@ -77,7 +77,7 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   if (method === 'GET' && headers.get('Authorization') === `Bearer ${TOKEN}`) {
     switch (url.pathname) {
       case '/rest/v1/stores':
-        return storeFails ? json({ message: 'unavailable' }, 503) : rows([STORE_ROW], headers);
+        return storeFails ? json({ message: 'unavailable' }, 500) : rows([STORE_ROW], headers);
       case '/rest/v1/products':
         return rows(PRODUCT_ROWS, headers);
       case '/rest/v1/shopping_lists':

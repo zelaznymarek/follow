@@ -16,12 +16,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - Use Node 24 LTS (`.nvmrc`). Node 23 triggers EBADENGINE warnings from Expo 58 / RN 0.88.
 - Locally, asdf sets the Node version via `.tool-versions` (nvm is not installed); keep it on the same major as `.nvmrc`.
-- `npx tsc --noEmit` needs the gitignored, generated `expo-env.d.ts` and `.expo/types/` (CSS module + typed-route types). If tsc reports missing `*.css` modules, run `npx expo start` once to generate them.
+- `npx tsc --noEmit` needs the gitignored, generated `expo-env.d.ts` and `.expo/types/` (CSS module + typed-route types). If tsc reports missing `*.css` modules or untyped route params, run `npx expo customize tsconfig.json` to generate them.
 - Supabase CLI v3: target hosted with `--remote` (never `--linked`/`--project-ref`); run `db push --remote --dry-run` and get human approval before `--yes`; `npx supabase db dump` before any remote push.
 - Supabase migrations: every new table enables RLS and grants explicitly (`authenticated`; `anon` only on purpose); every new function runs `revoke execute … from public` and then grants explicitly. `public` defaults no longer grant to anon/authenticated (`supabase/migrations/20261120211932_tighten_default_privileges.sql`), but Postgres still gives `PUBLIC` execute on new functions.
-- Biome handles both formatting and linting (`biome.json`); ESLint / `expo lint` is not used. Lint with `npm run lint`.
+- Biome handles both formatting and linting (`biome.json`); ESLint / `expo lint` is not used. `npm run lint` does not check formatting; CI runs `npx biome ci .`.
 - Tests: Jest (`jest-expo` preset) + React Native Testing Library 14 (`render` is async — `await` it). Tests go in root `__tests__/` named `*-test.tsx`, never in `src/app/` (every file there is a route). Run `npm test`, or one file with `npx jest <pattern>`.
-- Regenerate Supabase types with `sh scripts/gen-types.sh` (writes `src/lib/database.types.ts`). Don't add npm scripts casually: `package.json` `scripts` are part of the EAS runtime fingerprint, so any change there needs a new build before OTA updates reach installed apps.
+- After changing a migration: `npx supabase db reset` (wipes the local database), then `sh scripts/gen-types.sh`, and commit `src/lib/database.types.ts` with the migration. Types come from the local stack; CI fails when they do not match (`--check`).
+- PRs to `main` need the CI jobs `checks` and `database` (`.github/workflows/ci.yml`); nobody can bypass them. Keep those job names: the ruleset (`.github/rulesets/main.json`) refers to them.
+- A Stop hook runs the whole Jest suite when code changed (`.claude/hooks/end-of-turn-tests.sh`). Claude Code runs hooks outside its sandbox, so the script gives Jest a macOS sandbox of its own (no network, no secrets, no writes to the project); keep it. The hook does not replace `/verify` or CI.
+- Don't add npm scripts casually: `package.json` `scripts` are part of the EAS runtime fingerprint, so any change there needs a new build before OTA updates reach installed apps.
 
 ## Code conventions
 

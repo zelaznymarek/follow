@@ -1,0 +1,73 @@
+name: CI
+
+# Quality gates for every PR. The ruleset on main requires the jobs "checks" and "database" by name:
+# renaming one, or skipping it with a job-level condition or a path filter, breaks the gate.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DO_NOT_TRACK: 1
+  EXPO_NO_TELEMETRY: 1
+
+# Gate steps use !cancelled() so that one run reports every failure. The job still fails.
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint and formatting (Biome)
+        run: npx biome ci .
+      - name: Generate Expo type files
+        if: ${{ !cancelled() }}
+        run: npx expo customize tsconfig.json
+      - name: Typecheck
+        if: ${{ !cancelled() }}
+        run: npx tsc --noEmit
+      # jest-expo passes when no tests are found, so that has to be switched off here.
+      - name: Jest
+        if: ${{ !cancelled() }}
+        run: npx jest --ci --passWithNoTests=false --json --outputFile="$RUNNER_TEMP/jest.json"
+      # Biome misses forms such as test.skip.each, so this counts what Jest did not run.
+      - name: No skipped or todo tests
+        if: ${{ !cancelled() }}
+        run: |
+          jq -r '.testResults[].assertionResults[] | select(.status == "pending" or .status == "todo") | "\(.status): \(.fullName)"' "$RUNNER_TEMP/jest.json"
+          jq -e '.numPendingTests == 0 and .numTodoTests == 0' "$RUNNER_TEMP/jest.json"
+
+  # Uses only the database started here. No Supabase secret belongs in this job.
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Start database and apply migrations
+        run: npx supabase db start
+      - name: Database types match the migrations
+        if: ${{ !cancelled() }}
+        run: sh scripts/gen-types.sh --check
+      - name: Database tests (pgTAP)
+        if: ${{ !cancelled() }}
+        run: npx supabase test db

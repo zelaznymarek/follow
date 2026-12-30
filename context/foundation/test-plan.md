@@ -6,7 +6,7 @@
 >
 > Refresh: re-run `/10x-test-plan --refresh` when stale (see §8).
 >
-> Last updated: 2026-12-28
+> Last updated: 2026-12-30
 
 ## 1. Strategy
 
@@ -69,17 +69,18 @@ orchestrator updates Status as artifacts appear on disk.
 |---|------------|-----------------|---------------|------------|--------|---------------|
 | 1 | Route-order integrity | Prove every zone stays exactly once, in the edited order, after edge edits, and that the route is fresh when a view is re-focused | #1, #2 | database integration (pgTAP bootstrap) + integration | complete | context/changes/testing-route-order-integrity/ |
 | 2 | Database access contract | Extend the Phase 1 pgTAP suite; every migration proves owner access and stranger isolation | #3, #4 | database integration (pgTAP, reuses the Phase 1 runner) | complete | context/changes/testing-db-access/ |
-| 3 | No item lost | Prove every list item stays visible exactly once through zone changes (starts after S-04 lands) | #5 | unit + database integration | not started | — |
-| 4 | Offline and unreachable backend | Prove the session survives and screens show an offline state, not sign-out or emptiness | #6 | integration + manual smoke | not started | — |
-| 5 | Quality-gates wiring | Run lint, typecheck, Jest and database tests on every PR; recommend a local post-edit hook | cross-cutting | gates + post-edit hook | not started | — |
+| 3 | No item lost | Prove every list item stays visible exactly once through zone changes (starts after S-04 lands) | #5 | unit + database integration | complete | context/changes/testing-no-item-lost/ |
+| 4 | Offline and unreachable backend | Prove the session survives and screens show an offline state, not sign-out or emptiness | #6 | integration + manual smoke | complete | context/changes/testing-offline-backend/ |
+| 5 | Quality-gates wiring | Run lint, typecheck, Jest and database tests on every PR; run Jest locally at the end of an agent turn | cross-cutting | gates + end-of-turn hook | complete | context/changes/testing-quality-gates/ |
 
 ## 4. Stack
 
 The classic test base for this project. AI-native tools (if any) carry a
 `checked:` date so future readers can see which lines need re-verification.
-Test base profile: `meaningful` — Jest configured, 21 test files under
+Test base profile: `meaningful` — Jest configured, 41 test files under
 `__tests__/` spread across screens, data modules, hooks and the session
-provider; no database tests, no device e2e, no CI test run.
+provider; 10 pgTAP test files under `supabase/tests/`; no device e2e. CI runs
+both suites on every PR to `main` (`.github/workflows/ci.yml`).
 
 | Layer | Tool | Version | Notes |
 |-------|------|---------|-------|
@@ -88,7 +89,7 @@ provider; no database tests, no device e2e, no CI test run.
 | network edge mocking | Jest mocks at the fetch / Supabase client boundary | n/a | Never mock the module under test. |
 | database (RLS, grants, functions) | pgTAP via `supabase test db` (Supabase CLI) | 3.2.0 | Existing — `supabase/tests/`; helpers pinned to basejump 0.0.6, vendored (no network); local stack only (§6.3); checked: 2026-12-28. |
 | e2e on device | none — manual smoke on the Pixel 5 | n/a | Device automation not justified at this scale (cost × signal). |
-| (optional) AI-native | Claude Code post-edit hook running related Jest tests — checked: 2026-11-22 | n/a | When NOT to use: as a substitute for the CI gate, or for database tests that need the local stack running. |
+| (optional) AI-native | Claude Code Stop hook running the whole Jest suite when code changed (`.claude/hooks/end-of-turn-tests.sh`) — checked: 2026-12-30 | n/a | When NOT to use: as a substitute for the CI gate, or for database tests that need the local stack running. |
 
 **Stack grounding tools (current session):**
 - Docs: Context7 — confirmed Supabase RLS testing with pgTAP and `supabase test db`; checked: 2026-11-22
@@ -104,11 +105,12 @@ phase lands; before that, the gate is `planned`.
 
 | Gate | Where | Required? | Catches |
 |------|-------|-----------|---------|
-| Biome lint + format, `tsc --noEmit` | local (`/verify`) + CI | required locally; in CI after §3 Phase 5 | syntax, type and style drift |
-| Jest unit + integration | local + CI | required locally; in CI after §3 Phase 5 | staleness and offline-state regressions |
-| `supabase test db` (pgTAP) | local + CI | required after §3 Phase 1; in CI after §3 Phase 5 | route-order corruption; migrations that break owner access or isolation |
+| Biome lint + format, `tsc --noEmit` | local (`/verify`) + CI job `checks` | required | syntax, type and style drift |
+| Jest unit + integration | local + CI job `checks` | required | staleness and offline-state regressions |
+| `supabase test db` (pgTAP) | local + CI job `database` | required | route-order corruption; migrations that break owner access or isolation |
+| `sh scripts/gen-types.sh --check` | CI job `database` | required | a migration without regenerated `database.types.ts` |
 | `db push --remote --dry-run` + human approval | local | required (CLAUDE.md) | unintended remote schema changes |
-| post-edit hook | local (agent loop) | recommended after §3 Phase 5 | regressions at edit time |
+| end-of-turn Jest hook | local (agent loop) | recommended | regressions before the agent hands work back |
 | manual smoke on Pixel 5 (airplane mode) | device, before OTA to `preview` | required after §3 Phase 4 for offline-touching changes | device-only offline and session failures |
 
 ## 6. Cookbook Patterns
@@ -181,7 +183,7 @@ Database tests run with pgTAP against the local Supabase stack only. Examples:
   ```
 
 - Data that must survive a new session: `supabase/tests/new_device_restore_test.sql` saves as one user, calls `tests.clear_authentication()`, signs the same user in again and reads the data back.
-- CI wiring is §3 Phase 5.
+- CI: the `database` job in `.github/workflows/ci.yml` runs `npx supabase db start` on a clean runner (Postgres only, all migrations from zero), then the type check and `npx supabase test db`. It has no Supabase secrets, so it cannot reach the hosted project; keep it that way.
 
 **Access contract: every migration that adds a table or a callable function ships with this.**
 Three files pin it (Risks #3, #4):
@@ -211,7 +213,30 @@ Rules:
 
 ### 6.4 Adding a test for list completeness
 
-- TBD — see §3 Phase 3 for the every-item-exactly-once pattern across zone changes.
+Every item on a list must be in the list view exactly once, wherever its zone sorts and whatever happens to the
+zone. An item reaches its zone through its product, so three layers can lose it. Test the one your change touches:
+
+| Question | Layer | Copy |
+|----------|-------|------|
+| Does the account still hold every item after a zone change? | pgTAP | `supabase/tests/list_items_zone_change_test.sql` |
+| Does grouping keep every item, in route order? | unit | `__tests__/zone-groups-test.ts` |
+| Does the open list show the new state when the user comes back? | screen | the "coming back after" tests in `__tests__/list-screen-test.tsx` |
+
+- Compare names or ids, in order, written by hand. Never compare counts: a repeated item hides a lost one.
+- Database: read both lists in full after **every** step (the `items_shown` prepared statement), also after a refused delete. The refusal alone does not show that the items are intact.
+- "A foreign key blocks deleting a zone in use" covers one case. Deleting a zone has four:
+  - its products are on a list: refused, `23503`;
+  - only a remembered product that is on no list uses it: refused, `23503`;
+  - unused: allowed, leaves a gap in the positions;
+  - emptied, its products moved to another zone first: allowed, and the items must be in their new zone.
+- "Moved" means two things: a zone moved on the route (`move_zone`) and a product moved to another zone (`set_product_zone`). Moving a product is also covered by `supabase/tests/set_product_zone_test.sql`.
+- Grouping: include mixed data. After a product moves, its item has the zone as it is now while the others keep it as last loaded (`moveProduct` in `src/hooks/use-list-items.ts`), so two zones can share a position and one zone can come in two versions. The database never returns a tie, so only a unit test covers this.
+- Screen: `shownOutline()` matches a fixed set of names. Add every new zone or product name to its pattern; a missing one is ignored without an error. Pick a change that alters the outline, or the assertion passes before the reload.
+- Prove the test can fail, then revert:
+  - unit: key the groups by `item.zone.position` in `src/lib/zone-groups.ts`;
+  - screen: load on mount only in `src/hooks/use-list-items.ts` (a `useEffect` instead of `useFocusEffect`);
+  - database (local only, right after `select plan(n);`): put `on delete cascade` on `products → zones` and on `list_items → products` (with only the first, the second key still refuses the delete); or add a trigger on `public.zones` that deletes one item after an update or delete.
+- **Known gap (separate change: `context/changes/show-added-product/`):** a product that was added while the reload after it fails is not shown until a later load succeeds, although the account has it. The screen does not put the new item in its rows itself; it relies on the reload (`refreshAll` in `src/app/(app)/(lists)/lists/[id].tsx`). This contradicts the PRD ("no item added to a list is ever absent from the list view"). It is missing behaviour, not a regression: a test would fail against current code. Fix and test it in its own change. Evidence: `context/changes/testing-no-item-lost/research.md`, finding 6.
 
 ### 6.5 Adding a test for offline and unreachable states
 
@@ -229,7 +254,44 @@ Offline marks (FR-026) are covered at the device-storage and Supabase-client edg
 - Screen tests that render `./src/app` mock `@/lib/mark-sender`, because the signed-in layout starts it.
 - Don't: mock `sendItemMark`'s result (it hides that `401` is an `error`, not `offline`); assert only that a request was made.
 - Prove the test can fail: drop the mark on `error` in `src/lib/mark-sender.ts`; the `401` test must go red. Revert.
-- TBD — see §3 Phase 4 for the other screens (unreachable, timeout, 5xx) and the device smoke checklist.
+
+**When the backend cannot be reached.** `src/lib/supabase-fetch.ts` is the only place that decides this. It is the `fetch` of both
+Supabase clients and rejects with a `TypeError`, as a missing network does. auth-js then keeps the session, `request.ts` reports
+`offline`, and screens need no code of their own. It rejects in two cases:
+
+- the answer is 502–504, 520–530, 540 (project paused), 544, or 404 with an empty body;
+- a `/rest/v1/` request would go out without the user's token although a session is stored. It is not sent. This happens while an
+  expired token cannot be refreshed.
+
+A plain 500 and a Wi-Fi login page (HTML with status 200) stay an `error` while the token is valid. With an expired token they show
+as offline, because the token cannot be refreshed.
+
+| Question | Copy |
+|----------|------|
+| Does this answer count as unreachable? Is this request held back? | `__tests__/supabase-fetch-test.ts` |
+| Does auth-js keep or remove the session? | `__tests__/supabase-client-test.ts` |
+| What does the shopper see, and is the saved data still there? | `__tests__/unreachable-backend-test.tsx` |
+
+- Fake `globalThis.fetch` and `localStorage` only. A faked `getSession()` or data module hides the sign-out, because auth-js never decides about the session.
+- Write statuses, texts and stored JSON by hand; do not import them from the app.
+- For a new kind of outage, add a row to the table in `unreachable-backend-test.tsx`, with a valid and an expired token. For a new screen, add its texts to `TEXTS` and open it in the same test.
+- Assert the exact text, that `follow-auth` and the saved copies are still stored, and that no "empty" text is shown. Earlier tabs stay mounted, so never count alerts.
+- Fake timers: `renderRouter` turns them on, so a real wait hangs without output. Use `await act(async () => { await jest.advanceTimersByTimeAsync(ms); })`, in separate steps: 3 s for start-up, then 5 s for loading. The signed-in screens mount only when the first `act` ends.
+- With an expired token auth-js retries the refresh for about 30 s, then does not ask the server again for 60 s. Wait 35 s for the first and 61 s for the second.
+- Give each test its own user id (the data modules remember removed lists per user), create the client after `renderRouter`, and call `stopAutoRefresh()` at the end.
+- Prove the test can fail, in `src/lib/supabase-fetch.ts`, then revert:
+  - remove 540: the 540 cases, sign-in and both Retry tests go red;
+  - skip the empty-404 rule: the 404 cases go red, and the waiting mark is lost;
+  - skip the stored-session rule: Retry with an expired token goes red, and so do the screens opened late on a 500 and on a login page;
+  - add 500: the 500 case with a valid token goes red.
+- The waiting mark after a 540 does not guard the 540 rule: marks are also kept after an ordinary error.
+
+**Checklist for the Pixel 5 in airplane mode** (required by §5 before an OTA update that touches offline behaviour):
+
+1. Open a list online, close the app, go offline, start it: signed in, with the saved list and the offline message.
+2. The same with an expired token (app closed for over an hour, or overnight): still signed in.
+3. Offline, open a list never opened on this phone, and the Store tab: the offline message, not emptiness.
+4. Reconnect and press Retry: no error; the data loads within about a minute.
 
 ### 6.6 Per-rollout-phase notes
 
@@ -245,6 +307,29 @@ Offline marks (FR-026) are covered at the device-storage and Supabase-client edg
   - `select table_name, column_name from information_schema.column_privileges where table_schema = 'public' and table_name in ('list_items', 'products', 'shopping_lists', 'stores', 'zones') and grantee = 'authenticated' and privilege_type = 'UPDATE' order by 1, 2;` — expected: list_items quantity; stores name; zones name, position.
 - Known gaps: `table_privs_are` does not check PostgreSQL 17's `MAINTAIN` privilege for `authenticated` (the schema guard does cover it for `anon` and `PUBLIC`); foreign tables are outside the guard. Since S-04 `authenticated` has no UPDATE on `shopping_lists`.
 
+**§3 Phase 3 — No item lost** (`context/changes/testing-no-item-lost/`)
+
+- Research found no defect in the zone-change and sorting paths; S-04, S-06 and S-07 had already tested much of Risk #5. This phase filled the gaps: items read back after each zone change, mixed data in grouping, and the open list after a rename and a delete.
+- The two screen tests go beyond the planned "unit + database integration": only they show the view itself.
+- Not covered: adding a product at the same time as its zone is deleted (pgTAP runs in one session), and a malformed saved copy, which hides the whole list offline (Phase 4).
+
+**§3 Phase 4 — Offline and unreachable backend** (`context/changes/testing-offline-backend/`)
+
+- Defect found and fixed: a paused project (540), a 544 or an empty 404 during a token refresh signed the shopper out and deleted the stored session. Most outages also showed an error instead of the offline message, and an empty 404 deleted the saved list and its waiting marks. Fix: `src/lib/supabase-fetch.ts`.
+- **Phone check NOT RUN.** The §6.5 checklist is due on the Pixel 5 before the OTA update that ships this fix (§5). Only Jest has run the new `fetch` wrapper, not the phone's own `fetch`.
+- The real answer of a paused project was never observed. 540 comes from Supabase's documentation, and its body and headers are unknown.
+- Known limit, accepted in the plan: for up to about a minute after reconnecting with an expired token, Retry can still say offline, and nothing reloads by itself.
+- **Known gap (separate change: `context/changes/keep-readable-saved-items/`):** one malformed item in a saved copy hides the whole list offline. Not covered here. Evidence: `context/changes/testing-offline-backend/research.md`, finding 4.
+
+**§3 Phase 5 — Quality gates** (`context/changes/testing-quality-gates/`)
+
+- PRs to `main` need the jobs `checks` and `database`, for the repo admin too. GitHub does not read `.github/rulesets/main.json` by itself: after editing it, apply it with `gh api -X PUT repos/<owner>/<repo>/rulesets/<id> --input .github/rulesets/main.json`.
+- Each gate was seen failing, with GitHub blocking the merge: `context/changes/testing-quality-gates/proof.md`. A new gate needs the same proof: break it on a throwaway branch from the PR, read in the log that it failed for the intended reason, close the PR unmerged and delete the branch. Never try to merge it; read `gh pr view --json mergeStateStatus`.
+- Ways a gate can pass without checking anything, all closed here: `npm run lint` skips formatting; `jest-expo` lets an empty run pass (`--passWithNoTests=false`); `test.only` is only a warning and `test.skip` is not reported by default; Biome misses `test.skip.each` and `describe.skip.each`, so CI also fails when Jest reports a skipped or todo test; a job skipped by `if:` counts as a success; a `paths:` filter leaves the required check pending.
+- Emergency exit when GitHub Actions or the Docker registry is down: set the ruleset's enforcement to `disabled` on GitHub, merge, set it back to `active`. Disable it as well before removing or renaming a job, or every PR stays blocked. A run can also wait for a runner: the first one waited about 40 minutes.
+- The hook runs at the end of a turn, not after each edit as first planned: `--findRelatedTests` does not see the 4 test files that render `./src/app`, and the whole suite takes about 7 s. It sends the agent back once, then warns the user. Jest runs there in a macOS sandbox (`sandbox-exec`), because hooks have the user's full access: a test that needs the network, a file in the home folder, an `.env` file or a write outside the temporary folder fails in the hook with `EPERM`, although `npx jest` passes. `sandbox-exec` does not start inside another sandbox, so the hook's own test uses a stand-in.
+- Not covered: `test.failing`; pgTAP `skip()` and `todo()`; other Biome warnings; whether the hosted schema matches the migrations.
+
 ## 7. What We Deliberately Don't Test
 
 Exclusions agreed during the rollout (Phase 2 interview, Q5). Future
@@ -257,8 +342,8 @@ contributors should respect these unless the underlying assumption changes.
 ## 8. Freshness Ledger
 
 - Strategy (§1–§5) last reviewed: 2026-11-22
-- Stack versions last verified: 2026-11-22
-- AI-native tool references last verified: 2026-11-22
+- Stack versions last verified: 2026-11-22 (CI tools: 2026-12-30)
+- AI-native tool references last verified: 2026-12-30
 
 Refresh (`/10x-test-plan --refresh`) when:
 
