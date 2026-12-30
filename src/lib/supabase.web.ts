@@ -35,7 +35,12 @@ export function getSupabase(): SupabaseClient<Database> {
         persistSession: true,
         detectSessionInUrl: false,
       },
-      global: { fetch: createSupabaseFetch() },
+      global: {
+        fetch: createSupabaseFetch(
+          key,
+          () => window.localStorage.getItem(SUPABASE_STORAGE_KEY) !== null
+        ),
+      },
     });
   }
 

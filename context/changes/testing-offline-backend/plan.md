@@ -310,19 +310,19 @@ landed although the app says it needs a connection; the 5 s deadline already has
 
 #### Automated
 
-- [x] 1.1 Before the wrapper is wired, the 540, 544 and empty-404 client tests fail because the session is gone
-- [x] 1.2 Wrapper and client tests pass: `npx jest supabase-fetch supabase-client`
-- [x] 1.3 Full test suite passes: `npm test`
-- [x] 1.4 Lint and types pass: `npm run lint` and `npx tsc --noEmit`
+- [x] 1.1 Before the wrapper is wired, the 540, 544 and empty-404 client tests fail because the session is gone — 86beb14
+- [x] 1.2 Wrapper and client tests pass: `npx jest supabase-fetch supabase-client` — 86beb14
+- [x] 1.3 Full test suite passes: `npm test` — 86beb14
+- [x] 1.4 Lint and types pass: `npm run lint` and `npx tsc --noEmit` — 86beb14
 
 ### Phase 2: Reconnecting with an expired token
 
 #### Automated
 
-- [ ] 2.1 Before the rule is added, the reconnect test fails with a 401 instead of `status: 0`
-- [ ] 2.2 Wrapper and client tests pass: `npx jest supabase-fetch supabase-client`
-- [ ] 2.3 Full test suite passes: `npm test`
-- [ ] 2.4 Lint and types pass: `npm run lint` and `npx tsc --noEmit`
+- [x] 2.1 Before the rule is added, the reconnect test fails with a 401 instead of `status: 0`
+- [x] 2.2 Wrapper and client tests pass: `npx jest supabase-fetch supabase-client`
+- [x] 2.3 Full test suite passes: `npm test`
+- [x] 2.4 Lint and types pass: `npm run lint` and `npx tsc --noEmit`
 
 ### Phase 3: Whole-app outage tests
 

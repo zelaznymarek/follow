@@ -1,9 +1,17 @@
 import { createSupabaseFetch } from '@/lib/supabase-fetch';
 
 const URL_WITH_QUERY = 'http://supabase.test/rest/v1/stores?name=eq.secret-name';
+const PUBLIC_KEY = 'public-key';
+
+type RequestCase = [name: string, input: string | Request, init: RequestInit | undefined];
 
 let fetchMock: jest.SpyInstance;
 let warn: jest.SpyInstance;
+
+/** The wrapper as the clients create it; by default nobody is signed in on this device. */
+function createFetch(hasStoredSession = false) {
+  return createSupabaseFetch(PUBLIC_KEY, () => hasStoredSession);
+}
 
 beforeEach(() => {
   fetchMock = jest.spyOn(globalThis, 'fetch');
@@ -27,7 +35,7 @@ test.each([
   fetchMock.mockResolvedValue(new Response(body, { status }));
 
   await expect(
-    createSupabaseFetch()(URL_WITH_QUERY, { headers: { apikey: 'secret-key' } })
+    createFetch()(URL_WITH_QUERY, { headers: { apikey: 'secret-key' } })
   ).rejects.toBeInstanceOf(TypeError);
 
   expect(warn).toHaveBeenCalledTimes(1);
@@ -57,7 +65,7 @@ test.each([
   const response = new Response(body, { status });
   fetchMock.mockResolvedValue(response);
 
-  const result = await createSupabaseFetch()(URL_WITH_QUERY);
+  const result = await createFetch()(URL_WITH_QUERY);
 
   expect(result).toBe(response);
   expect(await result.text()).toBe(body ?? '');
@@ -68,7 +76,7 @@ test('a rejected fetch passes through unchanged', async () => {
   const failure = new TypeError('Network request failed');
   fetchMock.mockRejectedValue(failure);
 
-  await expect(createSupabaseFetch()(URL_WITH_QUERY)).rejects.toBe(failure);
+  await expect(createFetch()(URL_WITH_QUERY)).rejects.toBe(failure);
   expect(warn).not.toHaveBeenCalled();
 });
 
@@ -76,11 +84,77 @@ test('the request reaches fetch unchanged, abort signal included', async () => {
   fetchMock.mockResolvedValue(new Response('[]'));
   const init = { method: 'POST', body: '{}', signal: new AbortController().signal };
 
-  await createSupabaseFetch()(URL_WITH_QUERY, init);
+  await createFetch()(URL_WITH_QUERY, init);
 
   expect(fetchMock).toHaveBeenCalledTimes(1);
   const [input, passedInit] = fetchMock.mock.calls[0];
   expect(input).toBe(URL_WITH_QUERY);
   expect(passedInit).toBe(init);
   expect(passedInit.signal).toBe(init.signal);
+});
+
+describe('a request without the user while a session is stored', () => {
+  const withoutUser: RequestCase[] = [
+    [
+      'the public key in a Headers object',
+      URL_WITH_QUERY,
+      { headers: new Headers({ Authorization: `Bearer ${PUBLIC_KEY}` }) },
+    ],
+    [
+      'the public key in a plain object',
+      URL_WITH_QUERY,
+      { headers: { authorization: `Bearer ${PUBLIC_KEY}` } },
+    ],
+    [
+      'the public key in an array',
+      URL_WITH_QUERY,
+      { headers: [['Authorization', `Bearer ${PUBLIC_KEY}`]] },
+    ],
+    [
+      'the public key on a Request',
+      new Request(URL_WITH_QUERY, { headers: { Authorization: `Bearer ${PUBLIC_KEY}` } }),
+      undefined,
+    ],
+    ['no Authorization', URL_WITH_QUERY, { headers: { apikey: PUBLIC_KEY } }],
+    ['no headers', URL_WITH_QUERY, undefined],
+  ];
+
+  test.each(withoutUser)('is not sent, with %s', async (_case, input, init) => {
+    fetchMock.mockResolvedValue(new Response('[]'));
+
+    await expect(createFetch(true)(input, init)).rejects.toBeInstanceOf(TypeError);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test.each(withoutUser)('is sent if no session is stored, with %s', async (_case, input, init) => {
+    const response = new Response('[]');
+    fetchMock.mockResolvedValue(response);
+
+    expect(await createFetch(false)(input, init)).toBe(response);
+  });
+});
+
+test.each<RequestCase>([
+  [
+    "a data request with the user's token",
+    URL_WITH_QUERY,
+    { headers: { apikey: PUBLIC_KEY, Authorization: 'Bearer user-token' } },
+  ],
+  [
+    "a data request with the user's token on a Request",
+    new Request(URL_WITH_QUERY, { headers: { Authorization: 'Bearer user-token' } }),
+    undefined,
+  ],
+  [
+    'an auth request with the public key',
+    'http://supabase.test/auth/v1/token?grant_type=refresh_token',
+    { headers: { apikey: PUBLIC_KEY, Authorization: `Bearer ${PUBLIC_KEY}` } },
+  ],
+])('%s is sent while a session is stored', async (_case, input, init) => {
+  const response = new Response('{}');
+  fetchMock.mockResolvedValue(response);
+
+  expect(await createFetch(true)(input, init)).toBe(response);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 });

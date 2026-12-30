@@ -26,7 +26,9 @@ const supabase = createClient<Database>(url, key, {
     persistSession: true,
     detectSessionInUrl: false,
   },
-  global: { fetch: createSupabaseFetch() },
+  global: {
+    fetch: createSupabaseFetch(key, () => localStorage.getItem(SUPABASE_STORAGE_KEY) !== null),
+  },
 });
 
 // Refresh tokens only while the app is in the foreground. Registered once, at module level.

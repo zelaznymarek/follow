@@ -11,6 +11,9 @@ const STORAGE_KEY = 'follow-auth';
 /** Longer than auth-js keeps retrying a refresh that fails for a network reason. */
 const REFRESH_GIVES_UP_MS = 35_000;
 
+/** Longer than auth-js answers from memory after a failed refresh, instead of asking the server. */
+const REFRESH_PAUSE_MS = 61_000;
+
 const EXPIRED_SESSION = JSON.stringify({
   access_token: 'old-token',
   refresh_token: 'old-refresh',
@@ -21,7 +24,7 @@ const EXPIRED_SESSION = JSON.stringify({
 });
 
 const storage = new Map<string, string>();
-let respond: () => Response;
+let respond: (input: RequestInfo | URL, init?: RequestInit) => Response;
 let fetchMock: jest.SpyInstance;
 let client: Client | undefined;
 
@@ -32,13 +35,36 @@ function start(load: () => { getSupabase(): Client }) {
   client.auth.onAuthStateChange((event) => {
     events.push(event);
   });
-  return { auth: client.auth, events };
+  return { client, auth: client.auth, events };
 }
 
 /** Lets auth-js run through its retries on fake time. */
 async function settle<T>(request: Promise<T>): Promise<T> {
   await jest.advanceTimersByTimeAsync(REFRESH_GIVES_UP_MS);
   return request;
+}
+
+function noNetwork(): never {
+  throw new TypeError('Network request failed');
+}
+
+/** Refreshes the token, and refuses data requests that do not carry the refreshed one. */
+function workingServer(input: RequestInfo | URL, init?: RequestInit): Response {
+  if (new URL(String(input)).pathname === '/auth/v1/token') {
+    return new Response(
+      JSON.stringify({
+        access_token: 'new-token',
+        refresh_token: 'new-refresh',
+        token_type: 'bearer',
+        expires_in: 3600,
+        user: { id: 'user-1', email: 'a@b.co' },
+      })
+    );
+  }
+  if (new Headers(init?.headers).get('Authorization') !== 'Bearer new-token') {
+    return new Response('{"code":"42501","message":"permission denied"}', { status: 401 });
+  }
+  return new Response('[{"id":"store-1"}]');
 }
 
 function requestedPaths(): string[] {
@@ -65,7 +91,9 @@ beforeEach(() => {
     },
   });
 
-  fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => respond());
+  fetchMock = jest
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async (input, init) => respond(input, init));
   jest.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
@@ -136,5 +164,31 @@ describe.each([
 
     expect(storage.has(STORAGE_KEY)).toBe(false);
     expect(events).toContain('SIGNED_OUT');
+  });
+
+  test('after reconnecting with an expired token, reports offline until the token is refreshed', async () => {
+    storage.set(STORAGE_KEY, EXPIRED_SESSION);
+    respond = noNetwork;
+    const { client, auth } = start(load);
+    await settle(auth.getSession());
+
+    respond = workingServer;
+    fetchMock.mockClear();
+    // Started, but not awaited: postgrest-js repeats a failed read, on fake time.
+    const early = client
+      .from('stores')
+      .select('id')
+      .then((response) => response);
+    await jest.advanceTimersByTimeAsync(10_000);
+
+    expect((await early).status).toBe(0);
+    expect(requestedPaths()).toEqual([]);
+
+    await jest.advanceTimersByTimeAsync(REFRESH_PAUSE_MS);
+    const late = await client.from('stores').select('id');
+
+    expect(late.status).toBe(200);
+    expect(late.data).toEqual([{ id: 'store-1' }]);
+    expect(requestedPaths()).toEqual(['/auth/v1/token', '/rest/v1/stores']);
   });
 });
