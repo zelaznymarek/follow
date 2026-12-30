@@ -31,9 +31,37 @@ state="$state_dir/$(printf '%s' "$root" | shasum | cut -d' ' -f1).green"
 now=$(fingerprint)
 [ -f "$state" ] && [ "$(cat "$state")" = "$now" ] && exit 0
 
-if [ ! -x node_modules/.bin/jest ]; then
+# Claude Code runs hooks outside its Bash sandbox, and the suite runs code the agent wrote. So Jest gets a
+# macOS sandbox of its own: no network, no other services or processes, no secrets from the environment,
+# nothing readable in the home folder except this checkout (without .env files) and Node, and only its own
+# temporary folder writable. The green marks above are outside that folder: a test cannot forge one.
+jest_tmp="$state_dir/jest-tmp"
+sandbox_profile='(version 1)
+(allow default)
+(deny network*)
+(deny mach-lookup)
+(deny appleevent-send)
+(deny signal)
+(allow signal (target same-sandbox))
+(deny file-read-data (subpath (param "HOME")))
+(allow file-read-data (subpath (param "ROOT")) (subpath (param "NODE")))
+(deny file-read-data (regex #"/\.env[^/]*$"))
+(deny file-write*)
+(allow file-write* (subpath (param "TMP")) (literal "/dev/null") (literal "/dev/tty"))'
+run_jest() {
+  local node_bin
+  node_bin=$(dirname "$(node -p process.execPath)") && mkdir -p "$jest_tmp" && jest_tmp=$(cd "$jest_tmp" && pwd -P) || return 1
+  sandbox-exec -D "HOME=$HOME" -D "ROOT=$(pwd -P)" -D "NODE=$(dirname "$node_bin")" -D "TMP=$jest_tmp" \
+    -p "$sandbox_profile" \
+    /usr/bin/env -i PATH="$node_bin:/usr/bin:/bin:/opt/homebrew/bin" HOME="$HOME" TMPDIR="$jest_tmp" NO_COLOR=1 FORCE_COLOR=0 \
+    node_modules/.bin/jest --ci --silent --passWithNoTests=false
+}
+
+if ! command -v sandbox-exec >/dev/null; then
+  problem="sandbox-exec is missing (it exists only on macOS), so the tests did not run"
+elif [ ! -x node_modules/.bin/jest ]; then
   problem="Jest is not installed in $root (run npm ci), so the tests did not run"
-elif output=$(node_modules/.bin/jest --ci --silent --passWithNoTests=false 2>&1); then
+elif output=$(run_jest 2>&1); then
   mkdir -p "$state_dir" && printf '%s\n' "$now" >"$state"
   exit 0
 else

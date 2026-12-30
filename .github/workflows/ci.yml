@@ -43,7 +43,13 @@ jobs:
       # jest-expo passes when no tests are found, so that has to be switched off here.
       - name: Jest
         if: ${{ !cancelled() }}
-        run: npx jest --ci --passWithNoTests=false
+        run: npx jest --ci --passWithNoTests=false --json --outputFile="$RUNNER_TEMP/jest.json"
+      # Biome misses forms such as test.skip.each, so this counts what Jest did not run.
+      - name: No skipped or todo tests
+        if: ${{ !cancelled() }}
+        run: |
+          jq -r '.testResults[].assertionResults[] | select(.status == "pending" or .status == "todo") | "\(.status): \(.fullName)"' "$RUNNER_TEMP/jest.json"
+          jq -e '.numPendingTests == 0 and .numTodoTests == 0' "$RUNNER_TEMP/jest.json"
 
   # Uses only the database started here. No Supabase secret belongs in this job.
   database:

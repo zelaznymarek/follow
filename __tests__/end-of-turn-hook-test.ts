@@ -8,21 +8,38 @@ const HOOK = path.resolve(__dirname, '../.claude/hooks/end-of-turn-tests.sh');
 // Records each start and answers with the exit code in jest-exit, so the real Jest never starts itself.
 const JEST_STUB = `#!/bin/sh
 echo run >> "$(dirname "$0")/runs"
+env > "$(dirname "$0")/jest-env"
 code=$(cat "$(dirname "$0")/jest-exit")
 [ "$code" = 0 ] || echo "● shows the route › wrong order"
 exit "$code"
 `;
 
+// Stands in for the macOS sandbox, which does not exist on CI and cannot start inside another sandbox.
+// Drops the options (-D name=value, -p profile), notes the profile and runs the command.
+const SANDBOX_STUB = `#!/bin/sh
+while [ "\${1#-}" != "$1" ]; do
+  [ "$1" = -p ] && printf '%s' "$2" > "$(dirname "$0")/profile"
+  shift 2
+done
+exec "$@"
+`;
+
 let temp: string;
 let repo: string;
 let bin: string;
+let tools: string;
 
 // Git variables from an outer git command would point the hook at the real repository.
 const env = (): NodeJS.ProcessEnv => ({
   ...(Object.fromEntries(
     Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))
   ) as NodeJS.ProcessEnv),
+  // The user's own git settings, such as commit signing, must not reach the test repository.
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
   END_OF_TURN_STATE_DIR: path.join(temp, 'state'),
+  PATH: `${tools}:${process.env.PATH}`,
+  SECRET_TOKEN: 'must-not-reach-jest',
 });
 
 const git = (...args: string[]) =>
@@ -63,6 +80,9 @@ beforeEach(() => {
   bin = path.join(repo, 'node_modules/.bin');
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(path.join(bin, 'jest'), JEST_STUB, { mode: 0o755 });
+  tools = path.join(temp, 'tools');
+  fs.mkdirSync(tools);
+  fs.writeFileSync(path.join(tools, 'sandbox-exec'), SANDBOX_STUB, { mode: 0o755 });
   write('.gitignore', 'node_modules/\n');
   write('src/route.ts', 'export const route = 1;\n');
   git('init', '-q');
@@ -144,6 +164,20 @@ test('fixed on the retry: the turn ends without a message', () => {
 test.each(['', '{}', 'not json'])('payload %p: checks the current folder', (payload) => {
   jestAnswers(1);
   expect(endTurn(payload).status).toBe(2);
+});
+
+test('Jest runs in the sandbox, without network and without secrets from the environment', () => {
+  jestAnswers(0);
+  endTurn();
+  expect(fs.readFileSync(path.join(tools, 'profile'), 'utf8')).toContain('(deny network*)');
+  expect(fs.readFileSync(path.join(bin, 'jest-env'), 'utf8')).not.toContain('must-not-reach-jest');
+});
+
+test('a sandbox that cannot start is reported, not passed', () => {
+  jestAnswers(0);
+  fs.writeFileSync(path.join(tools, 'sandbox-exec'), '#!/bin/sh\nexit 71\n');
+  expect(endTurn().status).toBe(2);
+  expect(jestRuns()).toBe(0);
 });
 
 test('missing Jest is reported, not passed', () => {

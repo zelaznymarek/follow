@@ -23,7 +23,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Tests: Jest (`jest-expo` preset) + React Native Testing Library 14 (`render` is async — `await` it). Tests go in root `__tests__/` named `*-test.tsx`, never in `src/app/` (every file there is a route). Run `npm test`, or one file with `npx jest <pattern>`.
 - After changing a migration: `npx supabase db reset` (wipes the local database), then `sh scripts/gen-types.sh`, and commit `src/lib/database.types.ts` with the migration. Types come from the local stack; CI fails when they do not match (`--check`).
 - PRs to `main` need the CI jobs `checks` and `database` (`.github/workflows/ci.yml`); nobody can bypass them. Keep those job names: the ruleset (`.github/rulesets/main.json`) refers to them.
-- A Stop hook runs the whole Jest suite when code changed (`.claude/hooks/end-of-turn-tests.sh`). It does not replace `/verify` or CI.
+- A Stop hook runs the whole Jest suite when code changed (`.claude/hooks/end-of-turn-tests.sh`). Claude Code runs hooks outside its sandbox, so the script gives Jest a macOS sandbox of its own (no network, no secrets, no writes to the project); keep it. The hook does not replace `/verify` or CI.
 - Don't add npm scripts casually: `package.json` `scripts` are part of the EAS runtime fingerprint, so any change there needs a new build before OTA updates reach installed apps.
 
 ## Code conventions
